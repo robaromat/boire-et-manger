@@ -60,7 +60,16 @@ Renvoie :
   certifié en biodynamie ; sinon false.
 - no_added_sulfites : true seulement si l'étiquette dit « sans sulfites ajoutés » (ou « sans soufre ajouté », « zéro
   sulfite ajouté ») ou si cette cuvée est notoirement sans sulfites ajoutés ; sinon false.
-N'invente pas un domaine ou une cuvée illisibles : laisse vide.`;
+N'invente pas un domaine ou une cuvée illisibles sur une photo : laisse vide.`;
+
+/** Nom tapé à la main (« Chercher par le nom ») : ce n'est pas une photo, les règles changent. */
+const TEXT_RULES = `
+C'est un NOM TAPÉ À LA MAIN, pas une photo : c'est toujours une boisson, donc is_wine = true.
+Le nom peut être approximatif, en minuscules, abrégé, mal orthographié, ou contenir des sigles de style :
+NEIPA, IPA, DDH (double dry hopped), stout, sour, triple… désignent une bière ; « cidre », « poiré » un cidre ;
+whisky, rhum, gin… un spiritueux. Sépare le producteur et le nom du produit (« popihn neipa ddh » → domaine « Popihn »,
+cuvee « NEIPA DDH », appellation « NEIPA », drink biere). Remplis tout ce que tu sais ou peux raisonnablement déduire du
+style ; si tu ne connais pas le producteur, garde les mots tapés (avec majuscules) plutôt que de laisser vide.`;
 
 const SCHEMA = {
   name: 'vin',
@@ -110,11 +119,11 @@ export function buildLabelRequest(model: string, input: LabelInput, recipes: Rec
       : `${intro}Boisson à compléter (vin, bière, cidre, spiritueux… ; le nom peut être abrégé, mal orthographié ou contenir des sigles comme NEIPA, DDH, IPA) : ${input.text}`;
   return {
     model,
-    ...(withReasoning && model.startsWith('gpt-5') ? { reasoning_effort: 'minimal' } : {}),
+    ...(withReasoning && model.startsWith('gpt-5') ? { reasoning_effort: 'text' in input ? 'low' : 'minimal' } : {}),
     max_completion_tokens: 3000,
     response_format: { type: 'json_schema', json_schema: SCHEMA },
     messages: [
-      { role: 'system', content: PROMPT(year) },
+      { role: 'system', content: PROMPT(year) + ('text' in input ? TEXT_RULES : '') },
       { role: 'user', content: user },
     ],
   };
@@ -128,6 +137,11 @@ export async function readLabel(
 ): Promise<LabelRead> {
   const year = opts.year ?? new Date().getFullYear();
   const r = await askJson<LabelRead>(key, (model, wr) => buildLabelRequest(model, input, recipes.slice(0, 200), year, wr), opts);
+  if ('text' in input) {
+    // Un nom tapé est toujours une boisson : jamais « rien trouvé », au pire la fiche reprend le nom.
+    if (!r.domaine?.trim() && !r.cuvee?.trim()) r.domaine = input.text.trim();
+    return { ...r, is_wine: true };
+  }
   if (!r.is_wine) throw new RecipeError('empty', 'Pas d’étiquette de boisson reconnue. Essaie une photo plus nette, bien cadrée sur l’étiquette.');
   return r;
 }

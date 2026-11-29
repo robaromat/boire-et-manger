@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readLabel, type LabelRead } from '../cave/label';
 import { checkRecipe, normalizeCheck } from './check';
 import { normalizeAdvice, wineAdvice, wineDescription } from '../cave/advice';
 import { emptyWineDraft } from '../cave/ops';
@@ -84,5 +85,21 @@ describe('Donne-moi des infos (vin)', () => {
 
   it('carafe inconnue : « facultatif »', () => {
     expect(normalizeAdvice({ decant: 'peut-être' }, 'x').decant).toBe('facultatif');
+  });
+});
+
+describe('Chercher une boisson par son nom', () => {
+  const empty: LabelRead = { is_wine: false, drink: 'biere', domaine: '', cuvee: '', vintage: null, color: 'blanc', appellation: '', region: '', country: '', grapes: '', style: '', drink_from: null, drink_to: null, pairings: [], recipes: [], organic: false, biodynamic: false, no_added_sulfites: false };
+  it('un nom tapé n’est jamais « rien trouvé » : la fiche reprend au moins le nom', async () => {
+    const { f, calls } = fakeOpenAI(empty);
+    const r = await readLabel('sk-test-nom', { text: 'popihn Neipa ddh' }, [], { fetch: f });
+    expect(r.is_wine).toBe(true);
+    expect(r.domaine).toBe('popihn Neipa ddh');
+    const sys = calls.find((c) => c?.messages)?.messages[0].content as string;
+    expect(sys).toContain('NOM TAPÉ À LA MAIN');
+  });
+  it('une photo sans boisson reste refusée', async () => {
+    const { f } = fakeOpenAI(empty);
+    await expect(readLabel('sk-test-nom', { image: 'data:image/jpeg;base64,AAAA' }, [], { fetch: f })).rejects.toThrow(/Pas d’étiquette/);
   });
 });
