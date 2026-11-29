@@ -34,7 +34,7 @@ export interface Visit {
   id: string; // « v_… »
   date: string; // AAAA-MM-JJ
   with: string[]; // prénoms
-  rating: number | null; // 1 à 5
+  rating: number | null; // en cœurs, 0 (💔) à 5
   comment: string;
   photos: PhotoId[];
   wines: VisitWine[];

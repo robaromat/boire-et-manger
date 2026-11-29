@@ -203,10 +203,13 @@ export function VisitSheet(props: {
       </div>
       <div class="field">
         <label>Ta note</label>
-        <div class="rate" role="group" aria-label="Note sur 5">
+        <div class="rate hearts-rate" role="group" aria-label="Note en cœurs, de 0 à 5">
+          <button class={`broken${rating === 0 ? ' on' : ''}`} aria-label="Déçu (0 cœur)" aria-pressed={rating === 0} onClick={() => setRating(rating === 0 ? null : 0)}>
+            💔
+          </button>
           {[1, 2, 3, 4, 5].map((k) => (
-            <button key={k} class={rating != null && k <= rating ? 'on' : ''} aria-label={`${k} sur 5`} aria-pressed={rating === k} onClick={() => setRating(rating === k ? null : k)}>
-              ★
+            <button key={k} class={rating != null && rating > 0 && k <= rating ? 'on' : ''} aria-label={`${k} cœur${k > 1 ? 's' : ''}`} aria-pressed={rating === k} onClick={() => setRating(rating === k ? null : k)}>
+              ❤
             </button>
           ))}
         </div>

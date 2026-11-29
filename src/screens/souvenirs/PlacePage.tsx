@@ -9,10 +9,10 @@ import { avgRating, deletePlace, fmtDistance, parseTags, placePhotos, removeVisi
 import { googleMapsUrl } from '../../souvenirs/osm';
 import type { Place, PlaceType, Visit } from '../../souvenirs/types';
 import { caveEngine, mutateCave, mutateSouvenirs, souvenirsEngine } from '../../sync/store';
-import { Stars, fmtNote, shortDate } from '../recettes/bits';
+import { fmtNote, shortDate } from '../recettes/bits';
 import { Viewer } from '../recettes/Page';
 import { TypeChoice } from './AddPlace';
-import { Shot, TYPE_ICONS, distanceTo, placeIcon, subLabel } from './bits';
+import { Hearts, Shot, TYPE_ICONS, distanceTo, placeIcon, subLabel } from './bits';
 import { MapView } from './MapView';
 import { VisitSheet } from './VisitSheet';
 
@@ -98,7 +98,7 @@ export function PlacePage({ p, onBack, startVisit }: { p: Place; onBack: () => v
               <span class="rtag todo">à essayer</span>
             ) : p.visits.length ? (
               <>
-                {avg != null && <Stars n={avg} />}
+                {avg != null && <Hearts n={avg} />}
                 <span>
                   {avg != null ? `${fmtNote(avg)} · ` : ''}
                   {p.visits.length} visite{p.visits.length > 1 ? 's' : ''} · dernière le {shortDate(p.visits[0]!.date)}
@@ -231,7 +231,7 @@ function VisitCard({ p, v, onEdit, onPhoto }: { p: Place; v: Visit; onEdit: () =
     <div class="svisit">
       <div class="hd">
         <button class="xmain" onClick={onEdit}>
-          <b>{shortDate(v.date)}</b> {v.rating != null && <Stars n={v.rating} />}
+          <b>{shortDate(v.date)}</b> {v.rating != null && <Hearts n={v.rating} />}
         </button>
         <button class="iconbtn" aria-label={`Supprimer la visite du ${shortDate(v.date)}`} onClick={remove}>
           <Icon name="trash" />

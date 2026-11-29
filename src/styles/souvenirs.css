@@ -152,3 +152,11 @@
 .scluster { display: grid; place-items: center; }
 .scluster span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; font-size: 14px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent), 0 2px 8px rgba(0, 0, 0, 0.25); font-variant-numeric: tabular-nums; }
 .scluster.todo span { background: var(--card); color: var(--accent); border: 2px dashed var(--accent); }
+/* Notes des souvenirs en cœurs (comme Mapstr) */
+.hearts { color: #d6455d; letter-spacing: 1px; font-size: 12px; white-space: nowrap; }
+.hearts .off { color: var(--line); }
+.statline .hearts { font-size: 15px; }
+.hearts-rate button { font-size: 30px; }
+.hearts-rate button.on { color: #d6455d; }
+.hearts-rate .broken { filter: grayscale(1); opacity: 0.45; margin-right: 6px; }
+.hearts-rate .broken.on { filter: none; opacity: 1; }

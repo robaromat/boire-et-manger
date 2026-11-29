@@ -4,7 +4,7 @@ import { usePhoto, type PhotoSize } from '../../photos/photos';
 import { avgRating, distance, fmtDistance } from '../../souvenirs/ops';
 import { myPosition } from '../../souvenirs/osm';
 import { TYPE_LABELS, type Place, type PlaceType } from '../../souvenirs/types';
-import { Stars, shortDate } from '../recettes/bits';
+import { fmtNote, shortDate } from '../recettes/bits';
 
 // Petits morceaux communs aux écrans des souvenirs.
 
@@ -53,7 +53,7 @@ export function PlaceRow({ p, current, onOpen }: { p: Place; current?: boolean; 
             </>
           ) : p.visits.length ? (
             <>
-              {avg != null && <Stars n={avg} />}{' '}
+              {avg != null && <Hearts n={avg} />}{' '}
               <span class="meta">
                 {p.visits.length} visite{p.visits.length > 1 ? 's' : ''} · {shortDate(p.visits[0]!.date)}
               </span>
@@ -77,5 +77,16 @@ export function Shot({ id, size = 'thumb', onOpen }: { id: string; size?: PhotoS
     </button>
   ) : (
     <span class="shot">{img}</span>
+  );
+}
+
+/** Note d'un souvenir en cœurs, comme dans Mapstr : 💔 (0) à ❤❤❤❤❤ (5). */
+export function Hearts({ n }: { n: number }) {
+  const r = Math.round(n);
+  return (
+    <span class="hearts" aria-label={`${fmtNote(n)} cœur${n > 1 ? 's' : ''} sur 5`}>
+      {r <= 0 ? '💔' : '❤'.repeat(r)}
+      {r > 0 && <span class="off">{'❤'.repeat(5 - r)}</span>}
+    </span>
   );
 }

@@ -6,8 +6,8 @@ import { OsmError } from '../../souvenirs/osm';
 import { avgRating, bookMonths, fmtDistance, matchPlace } from '../../souvenirs/ops';
 import { PLACE_TYPES, TYPE_PLURALS, type Place, type PlaceType, type SouvenirsFile } from '../../souvenirs/types';
 import { souvenirsEngine } from '../../sync/store';
-import { Stars, shortDate } from '../recettes/bits';
-import { PlaceRow, PlaceTile, Shot, TYPE_ICONS, distanceTo, here, locate, subLabel } from './bits';
+import { shortDate } from '../recettes/bits';
+import { Hearts, PlaceRow, PlaceTile, Shot, TYPE_ICONS, distanceTo, here, locate, subLabel } from './bits';
 import { MapView, type MapApi } from './MapView';
 
 // Accueil des souvenirs (maquette validée le 20/11/2026) : Carte (par défaut), Liste, Livre ; recherche et filtres.
@@ -96,7 +96,7 @@ export function Home({ data, openId, onOpen, onAdd }: { data: SouvenirsFile | nu
                     <span class="rtag todo">à essayer</span>
                   ) : (
                     <>
-                      {avgRating(sel) != null && <Stars n={avgRating(sel)!} />}{' '}
+                      {avgRating(sel) != null && <Hearts n={avgRating(sel)!} />}{' '}
                       <span class="meta">
                         {sel.visits.length} visite{sel.visits.length > 1 ? 's' : ''}
                       </span>
@@ -202,7 +202,7 @@ export function Home({ data, openId, onOpen, onAdd }: { data: SouvenirsFile | nu
                       <b>{place.name}</b>
                       <span class="meta">
                         {shortDate(visit.date)}
-                        {visit.with.length ? ` · avec ${visit.with.join(', ').replace(/, ([^,]*)$/, ' et $1')}` : ''} {visit.rating != null && <Stars n={visit.rating} />}
+                        {visit.with.length ? ` · avec ${visit.with.join(', ').replace(/, ([^,]*)$/, ' et $1')}` : ''} {visit.rating != null && <Hearts n={visit.rating} />}
                       </span>
                       {visit.comment && <p>{visit.comment}</p>}
                     </span>
