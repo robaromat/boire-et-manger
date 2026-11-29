@@ -3,6 +3,7 @@ import { applyCtImport, buildCtImport, ctDate, decodeEntities, ctReason, dateOrd
 import { migrateRating, ratingFromComment } from './rating';
 import { csvRecords, decodeText, parseCsv } from './csv';
 import { draftFromLabel, type LabelRead } from './label';
+import { inCellar as inCellarOf, vintageLabel as vintageOf, wineName as nameOf } from './ops';
 import { mergeCave } from './merge';
 import {
   addStock, addWine, bottles, knownWines, cellarPlan, setStock, placeOptions, setPlaces, shelfOptions, renamePlace, bottlesIn, passFilter, filterChoices, onlyPlace, NO_FILTER, drinkGroups, emptyWineDraft, findSame, matchWine, removeExit, takeBottle, tastings, wineName,
@@ -126,6 +127,7 @@ describe('cave : fusion entre deux téléphones', () => {
 describe('cave : lecture d’étiquette', () => {
   const read: LabelRead = {
     is_wine: true,
+    drink: 'vin',
     domaine: 'Domaine Jean-Louis Chave',
     cuvee: 'Mon Cœur',
     vintage: 2022,
@@ -516,5 +518,45 @@ describe('cave : vins déjà eus (saisie à la main)', () => {
     expect(r[0]!.vintages).toEqual([2015, 2012]);
     expect(knownWines(d, 'morgon')[0]!.draft.domaine).toBe('Domaine Lapierre');
     expect(knownWines(d, 'l')).toEqual([]);
+  });
+});
+
+describe('cave : autres boissons', () => {
+  const file = () =>
+    parseCaveFile({
+      schemaVersion: 1,
+      ratingScale: 10,
+      wines: [
+        { id: 'w_1', domaine: 'Lapierre', color: 'rouge', stock: [{ place: 'Sens', shelf: '', n: 2 }], history: [] },
+        { id: 'w_2', domaine: 'Brasserie du Mont-Blanc', cuvee: 'La Blonde', drink: 'biere', appellation: 'Blonde', color: 'blanc', stock: [{ place: 'Sens', shelf: '', n: 1 }], history: [] },
+        { id: 'w_3', domaine: 'X', drink: 'pas-un-type', color: 'blanc', stock: [], history: [] },
+      ],
+      wishes: [{ id: 'e_1', domaine: 'Distillerie', cuvee: 'Rhum', drink: 'spiritueux', color: null, appellation: '', why: '' }],
+    })!;
+  it('lit le type, « vin » par défaut', () => {
+    const d = file();
+    expect(d.wines.map((w) => w.drink)).toEqual([undefined, 'biere', undefined]);
+    expect(d.wishes[0]!.drink).toBe('spiritueux');
+  });
+  it('« Ma cave » ne garde que les vins', () => {
+    expect(inCellarOf(file()).map((w) => w.id)).toEqual(['w_1']);
+  });
+  it('recherche, filtres, nom et millésime', () => {
+    const [vin, biere] = file().wines;
+    expect(matchWine(biere!, 'bière')).toBe(true);
+    expect(matchWine(vin!, 'bière')).toBe(false);
+    expect(passFilter(biere!, { ...NO_FILTER, drink: 'biere' })).toBe(true);
+    expect(passFilter(vin!, { ...NO_FILTER, drink: 'biere' })).toBe(false);
+    expect(passFilter(biere!, { ...NO_FILTER, color: 'blanc' })).toBe(false);
+    expect(vintageOf(biere!)).toBe('Bière');
+    expect(vintageOf(vin!)).toBe('NM');
+    expect(nameOf({ domaine: '', cuvee: '', appellation: '', drink: 'cidre' })).toBe('Cidre sans nom');
+  });
+  it('reprend le type lu par ChatGPT, sans fenêtre hors vin', () => {
+    const read: LabelRead = { is_wine: true, drink: 'vin', domaine: 'D', cuvee: '', vintage: 2020, color: 'rouge', appellation: '', region: '', country: '', grapes: '', style: '', drink_from: 2024, drink_to: 2030, pairings: [], recipes: [], organic: false, biodynamic: false, no_added_sulfites: false };
+    const d = draftFromLabel({ ...read, drink: 'biere', drink_from: 2025, drink_to: 2027 }, []);
+    expect(d.drink).toBe('biere');
+    expect([d.from, d.to]).toEqual([null, null]);
+    expect(draftFromLabel(read, []).drink).toBeUndefined();
   });
 });

@@ -1,13 +1,14 @@
 import { RecipeError, askJson } from '../recipe/read';
 import { emptyWineDraft, type WineDraft } from './ops';
-import { COLORS, type Estimable, type WineColor, type WineLabel } from './types';
+import { COLORS, DRINKS, type DrinkKind, type Estimable, type WineColor, type WineLabel } from './types';
 
 // Lecture d'une étiquette de vin par ChatGPT (photo), ou fiche complétée d'après le nom du vin (texte).
 // Ce qui est lu sur l'étiquette est repris tel quel ; ce qui est déduit (région, cépages, style, fenêtre de dégustation,
 // accords) est marqué « estimation » sur la fiche.
 
 export interface LabelRead {
-  is_wine: boolean;
+  is_wine: boolean; // en fait : « est une boisson » (nom gardé pour les réponses déjà en cache)
+  drink: DrinkKind;
   domaine: string;
   cuvee: string;
   vintage: number | null;
@@ -28,23 +29,30 @@ export interface LabelRead {
 
 export type LabelInput = { image: string } | { text: string };
 
-const PROMPT = (year: number) => `Tu aides à tenir une cave à vin personnelle, en français. On te donne la photo d'une étiquette de vin
-(ou la capture d'une carte des vins, d'une facture), ou bien le nom d'un vin à compléter.
+const PROMPT = (year: number) => `Tu aides à tenir une cave et un carnet de dégustation personnels, en français. On te donne la photo
+d'une étiquette de boisson — le plus souvent du vin, mais aussi bière, cidre, spiritueux, jus… — (ou la capture d'une carte,
+d'une facture), ou bien le nom d'une boisson à compléter.
 Renvoie :
-- is_wine : false si l'image ne montre pas de vin.
-- domaine : le producteur (domaine, château, maison), tel qu'écrit sur l'étiquette.
+- is_wine : false si l'image ne montre aucune boisson (malgré son nom, true pour toute boisson, pas seulement le vin).
+- drink : vin (y compris champagne, porto et vins mutés), biere, cidre (cidre, poiré), spiritueux (whisky, rhum, cognac,
+  armagnac, gin, liqueur…), jus (jus de fruits, nectar), autre (saké, kombucha, soda, cocktail…).
+- domaine : le producteur (domaine, château, maison, brasserie, cidrerie, distillerie), tel qu'écrit sur l'étiquette.
 - cuvee : le nom de la cuvée s'il y en a un, sinon chaîne vide. Ne répète pas l'appellation ni le domaine.
 - vintage : le millésime (année) ; null s'il n'y en a pas (non millésimé).
-- color : une valeur parmi rouge, blanc, rose, bulles (tout effervescent), doux (liquoreux, moelleux, vin muté).
-- appellation : l'appellation (AOC, DOC…), sinon la dénomination.
-- region : la région viticole (Loire, Bourgogne, Rhône, Piémont…).
+- color : pour un vin, une valeur parmi rouge, blanc, rose, bulles (tout effervescent), doux (liquoreux, moelleux, vin muté) ;
+  pour une autre boisson, blanc (ignoré).
+- appellation : pour un vin, l'appellation (AOC, DOC…), sinon la dénomination ; pour une autre boisson, son type ou style
+  (« IPA », « Bière blanche », « Cidre brut », « Single malt », « Rhum agricole »…).
+- region : la région (viticole pour un vin : Loire, Bourgogne, Rhône, Piémont… ; sinon la région d'origine si connue).
 - country : le pays, en français.
-- grapes : les cépages, du principal au secondaire, séparés par des virgules (ce que tu sais du vin si l'étiquette ne le dit pas).
-- style : 3 à 6 mots qui décrivent le vin (« fruit rouge, frais, tanins souples »).
-- drink_from, drink_to : l'année de début et de fin de la fenêtre où ce vin sera bon à boire, pour ce millésime
-  (nous sommes en ${year}) ; null si tu ne peux pas estimer.
-- pairings : 2 à 4 plats qui vont bien avec ce vin, courts (« Volaille rôtie », « Comté affiné »).
-- recipes : les numéros (dans la liste donnée) des recettes du carnet qui s'accorderaient bien avec ce vin, 0 à 3, les meilleures d'abord ;
+- grapes : pour un vin, les cépages, du principal au secondaire, séparés par des virgules (ce que tu sais du vin si l'étiquette
+  ne le dit pas) ; pour une autre boisson, les ingrédients ou matières premières marquants (« Malt d'orge, houblon Citra »,
+  « Pommes à cidre », « Orge maltée »), ou vide.
+- style : 3 à 6 mots qui décrivent la boisson (« fruit rouge, frais, tanins souples », « amère, agrumes, 6,5 % »).
+- drink_from, drink_to : pour un vin, l'année de début et de fin de la fenêtre où il sera bon à boire, pour ce millésime
+  (nous sommes en ${year}) ; null si tu ne peux pas estimer, et toujours null pour une autre boisson.
+- pairings : 2 à 4 plats qui vont bien avec cette boisson, courts (« Volaille rôtie », « Comté affiné ») ; liste vide si ça n'a pas de sens.
+- recipes : les numéros (dans la liste donnée) des recettes du carnet qui s'accorderaient bien avec cette boisson, 0 à 3, les meilleures d'abord ;
   liste vide si aucune ne va vraiment.
 - organic : true si l'étiquette porte un logo ou une mention bio (feuille européenne, AB, « vin biologique », « agriculture
   biologique »), ou si le domaine est notoirement certifié bio ; sinon false.
@@ -60,9 +68,10 @@ const SCHEMA = {
   schema: {
     type: 'object',
     additionalProperties: false,
-    required: ['is_wine', 'domaine', 'cuvee', 'vintage', 'color', 'appellation', 'region', 'country', 'grapes', 'style', 'drink_from', 'drink_to', 'pairings', 'recipes', 'organic', 'biodynamic', 'no_added_sulfites'],
+    required: ['is_wine', 'drink', 'domaine', 'cuvee', 'vintage', 'color', 'appellation', 'region', 'country', 'grapes', 'style', 'drink_from', 'drink_to', 'pairings', 'recipes', 'organic', 'biodynamic', 'no_added_sulfites'],
     properties: {
       is_wine: { type: 'boolean' },
+      drink: { type: 'string', enum: [...DRINKS] },
       domaine: { type: 'string' },
       cuvee: { type: 'string' },
       vintage: { type: ['integer', 'null'] },
@@ -119,7 +128,7 @@ export async function readLabel(
 ): Promise<LabelRead> {
   const year = opts.year ?? new Date().getFullYear();
   const r = await askJson<LabelRead>(key, (model, wr) => buildLabelRequest(model, input, recipes.slice(0, 200), year, wr), opts);
-  if (!r.is_wine) throw new RecipeError('empty', 'Pas d’étiquette de vin reconnue. Essaie une photo plus nette, bien cadrée sur l’étiquette.');
+  if (!r.is_wine) throw new RecipeError('empty', 'Pas d’étiquette de boisson reconnue. Essaie une photo plus nette, bien cadrée sur l’étiquette.');
   return r;
 }
 
@@ -143,7 +152,9 @@ export function draftFromLabel(r: LabelRead, recipes: RecipeRef[], base?: WineDr
   if (!base) {
     d.vintage = year(r.vintage);
     d.color = (COLORS as readonly string[]).includes(r.color) ? r.color : 'rouge';
+    if (r.drink && r.drink !== 'vin' && (DRINKS as readonly string[]).includes(r.drink)) d.drink = r.drink;
   }
+  const wine = (d.drink ?? 'vin') === 'vin';
   if (!d.region.trim() && clean(r.region)) {
     d.region = clean(r.region);
     est.add('region');
@@ -156,7 +167,7 @@ export function draftFromLabel(r: LabelRead, recipes: RecipeRef[], base?: WineDr
     d.style = clean(r.style);
     est.add('style');
   }
-  if (d.from == null && d.to == null && (year(r.drink_from) || year(r.drink_to))) {
+  if (wine && d.from == null && d.to == null && (year(r.drink_from) || year(r.drink_to))) {
     d.from = year(r.drink_from);
     d.to = year(r.drink_to);
     if (d.from && d.to && d.from > d.to) [d.from, d.to] = [d.to, d.from];

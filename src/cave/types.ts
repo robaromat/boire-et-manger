@@ -9,6 +9,17 @@ export const COLORS = ['rouge', 'blanc', 'rose', 'bulles', 'doux'] as const;
 export type WineColor = (typeof COLORS)[number];
 export const COLOR_LABELS: Record<WineColor, string> = { rouge: 'Rouge', blanc: 'Blanc', rose: 'Rosé', bulles: 'Effervescent', doux: 'Liquoreux' };
 
+/** Type de boisson. « Ma cave » ne range que du vin ; les autres boissons vont dans « Dégustés » et « Envies ». */
+export const DRINKS = ['vin', 'biere', 'cidre', 'spiritueux', 'jus', 'autre'] as const;
+export type DrinkKind = (typeof DRINKS)[number];
+export const DRINK_LABELS: Record<DrinkKind, string> = { vin: 'Vin', biere: 'Bière', cidre: 'Cidre', spiritueux: 'Spiritueux', jus: 'Jus', autre: 'Autre' };
+/** Teinte d'affichage (pastille, bouteille dessinée) : la couleur pour un vin, le type pour les autres boissons. */
+export type Tone = WineColor | Exclude<DrinkKind, 'vin'>;
+export const drinkOf = (w: { drink?: DrinkKind }): DrinkKind => w.drink ?? 'vin';
+export const isWine = (w: { drink?: DrinkKind }) => drinkOf(w) === 'vin';
+export const toneOf = (w: { color: WineColor | null; drink?: DrinkKind }): Tone => (isWine(w) ? (w.color ?? 'rouge') : (w.drink as Tone));
+const asDrink = (x: unknown): DrinkKind | undefined => ((DRINKS as readonly string[]).includes(x as string) && x !== 'vin' ? (x as DrinkKind) : undefined);
+
 /**
  * Pourquoi une bouteille quitte la cave (ou, pour « exterieur », une bouteille bue ailleurs qui n'était pas à toi).
  * Les trois premières sont des dégustations : elles ont une note et apparaissent dans « Dégustés ».
@@ -107,7 +118,9 @@ export interface Wine {
   domaine: string;
   cuvee: string;
   vintage: number | null; // null = non millésimé
-  color: WineColor;
+  /** Absent = vin. */
+  drink?: DrinkKind;
+  color: WineColor; // vins seulement (ignorée pour les autres boissons)
   appellation: string;
   region: string;
   country: string;
@@ -139,6 +152,7 @@ export interface Wish {
   id: string; // « e_… »
   domaine: string;
   cuvee: string;
+  drink?: DrinkKind; // absent = vin
   color: WineColor | null;
   appellation: string;
   why: string;
@@ -221,6 +235,7 @@ export function parseCaveFile(raw: unknown): CaveFile | null {
       bought: str(w.bought),
       notes: str(w.notes),
       labels: strs(w.labels).filter((l): l is WineLabel => (WINE_LABELS as readonly string[]).includes(l)),
+      drink: asDrink(w.drink),
       stock: Array.isArray(w.stock)
         ? w.stock.filter(isObj).map((s) => ({ place: str(s.place), shelf: str(s.shelf), n: Math.max(0, Math.round(num(s.n) ?? 0)) }))
         : [],
@@ -242,6 +257,7 @@ export function parseCaveFile(raw: unknown): CaveFile | null {
           color: (COLORS as readonly string[]).includes(e.color as string) ? (e.color as WineColor) : null,
           appellation: str(e.appellation),
           why: str(e.why),
+          drink: asDrink(e.drink),
           createdAt: str(e.createdAt) || new Date(0).toISOString(),
         }))
     : [];

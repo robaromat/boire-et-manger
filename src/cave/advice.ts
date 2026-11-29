@@ -1,11 +1,13 @@
 import { askJson } from '../recipe/read';
-import { COLOR_LABELS, type Wine, type WineService } from './types';
+import { COLOR_LABELS, DRINK_LABELS, drinkOf, isWine, type Wine, type WineService } from './types';
 
 // « Donne-moi des infos » sur un vin : conseils de service par ChatGPT (carafe, température, verre, quand le boire,
 // un mot sur le domaine et l'appellation). Gardés dans la fiche, marqués « estimation ».
 
-const PROMPT = (year: number) => `Tu es sommelier. On te donne un vin d'une cave personnelle. Donne des conseils de service
-concrets et courts, en français, pour CE vin et CE millésime (nous sommes en ${year}) :
+const PROMPT = (year: number) => `Tu es sommelier. On te donne une boisson d'un carnet personnel : le plus souvent un vin, parfois
+une bière, un cidre, un spiritueux, un jus… Donne des conseils de service concrets et courts, en français, pour CETTE boisson
+(et ce millésime pour un vin ; nous sommes en ${year}). Pour une autre boisson que le vin, decant vaut presque toujours « non »
+et timing dit simplement si elle se garde ou se boit vite :
 - decant : « oui », « non » ou « facultatif » ; decant_detail : combien de temps et pourquoi, en une phrase
   (ex. « 1 h en carafe pour l'aérer », « juste l'ouvrir 30 min avant », « carafer délicatement pour le dépôt ») ;
 - temperature : la température de service en °C (ex. « 16–17 °C ») ; temperature_tip : comment y arriver en une phrase
@@ -38,15 +40,17 @@ const SCHEMA = {
 
 type Raw = { decant: string; decant_detail: string; temperature: string; temperature_tip: string; glass: string; timing: string; about: string; tips: string[] };
 
-export function wineDescription(w: Pick<Wine, 'domaine' | 'cuvee' | 'vintage' | 'color' | 'appellation' | 'region' | 'country' | 'grapes' | 'size' | 'from' | 'to'>): string {
+export function wineDescription(w: Pick<Wine, 'domaine' | 'cuvee' | 'vintage' | 'color' | 'appellation' | 'region' | 'country' | 'grapes' | 'size' | 'from' | 'to' | 'drink'>): string {
+  const wine = isWine(w);
   return [
-    `Domaine : ${w.domaine || 'inconnu'}`,
-    w.cuvee && `Cuvée : ${w.cuvee}`,
-    `Millésime : ${w.vintage ?? 'non millésimé'}`,
-    `Couleur : ${COLOR_LABELS[w.color]}`,
-    w.appellation && `Appellation : ${w.appellation}`,
+    !wine && `Boisson : ${DRINK_LABELS[drinkOf(w)]}`,
+    `${wine ? 'Domaine' : 'Producteur'} : ${w.domaine || 'inconnu'}`,
+    w.cuvee && `${wine ? 'Cuvée' : 'Nom'} : ${w.cuvee}`,
+    (wine || w.vintage) && `Millésime : ${w.vintage ?? 'non millésimé'}`,
+    wine && `Couleur : ${COLOR_LABELS[w.color]}`,
+    w.appellation && `${wine ? 'Appellation' : 'Type'} : ${w.appellation}`,
     (w.region || w.country) && `Région : ${[w.region, w.country].filter(Boolean).join(', ')}`,
-    w.grapes && `Cépages : ${w.grapes}`,
+    w.grapes && `${wine ? 'Cépages' : 'Ingrédients'} : ${w.grapes}`,
     w.size && `Format : ${w.size}`,
     (w.from || w.to) && `Fenêtre de dégustation notée : ${w.from ?? '?'}–${w.to ?? '?'}`,
   ]

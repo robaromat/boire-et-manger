@@ -17,7 +17,7 @@ import type { WineKind } from './WineEditor';
 
 // Onglet Cave : l'accueil (4 vues) et la fiche ouverte (#/cave/w_…). Sur un écran large, les deux côte à côte.
 
-type AddState = { prefill?: { draft: WineDraft; kind: WineKind }; wishId?: string };
+type AddState = { prefill?: { draft: WineDraft; kind: WineKind }; wishId?: string; kind?: WineKind };
 
 export function Cave({ openId }: { openId?: string }) {
   const e = caveEngine.value;
@@ -45,8 +45,9 @@ export function Cave({ openId }: { openId?: string }) {
     const known = w.wineId ? data?.wines.find((x) => x.id === w.wineId) : undefined;
     const draft: WineDraft = known
       ? { ...known }
-      : { ...emptyWineDraft(), domaine: w.domaine, cuvee: w.cuvee, color: w.color ?? 'rouge', appellation: w.appellation };
-    setAdd({ prefill: { draft, kind: 'cave' }, wishId: w.id });
+      : { ...emptyWineDraft(), domaine: w.domaine, cuvee: w.cuvee, ...(w.drink ? { drink: w.drink } : {}), color: w.color ?? 'rouge', appellation: w.appellation };
+    // Un vin acheté va en cave ; une autre boisson goûtée est notée comme dégustation.
+    setAdd({ prefill: { draft, kind: (w.drink ?? 'vin') === 'vin' ? 'cave' : 'ailleurs' }, wishId: w.id });
   };
 
   const onSave = async (r: AddWineResult, wishId?: string) => {
@@ -59,7 +60,7 @@ export function Cave({ openId }: { openId?: string }) {
     }
     const draft = { ...r.draft, ...(label ? { label } : {}) };
     if (r.kind === 'envie') {
-      mutateCave((d) => addWish(d, { domaine: draft.domaine, cuvee: draft.cuvee, color: draft.color, appellation: draft.appellation, why: r.why }));
+      mutateCave((d) => addWish(d, { domaine: draft.domaine, cuvee: draft.cuvee, ...(draft.drink ? { drink: draft.drink } : {}), color: draft.color, appellation: draft.appellation, why: r.why }));
       view.value = 'envies';
       showSnack('Ajouté à tes envies');
       return;
@@ -91,7 +92,7 @@ export function Cave({ openId }: { openId?: string }) {
 
   return (
     <div class="rec cave" data-open={wine || reports ? '' : undefined}>
-      <Home data={data} openId={wine?.id} onOpen={open} onAdd={() => setAdd({})} onImport={() => setImporting(true)} onBought={bought} onReports={() => open('rapports')} />
+      <Home data={data} openId={wine?.id} onOpen={open} onAdd={() => setAdd({ kind: view.value === 'bus' ? 'ailleurs' : view.value === 'envies' ? 'envie' : undefined })} onImport={() => setImporting(true)} onBought={bought} onReports={() => open('rapports')} />
       <div class="rec-page">
         {reports && data ? (
           <Reports data={data} onBack={close} />
@@ -106,7 +107,7 @@ export function Cave({ openId }: { openId?: string }) {
           </div>
         )}
       </div>
-      {add && data && <AddSheet data={data} prefill={add.prefill} onClose={() => setAdd(null)} onSave={(r) => void onSave(r, add.wishId)} />}
+      {add && data && <AddSheet data={data} prefill={add.prefill} kind={add.kind} onClose={() => setAdd(null)} onSave={(r) => void onSave(r, add.wishId)} />}
       {importing && <ImportSheet onClose={() => setImporting(false)} />}
       <Snack />
     </div>

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { Icon } from '../../components/Icon';
 import { Sheet } from '../../components/Sheet';
 import { knownWines, placeOptions, shelfOptions, type WineDraft } from '../../cave/ops';
-import { COLORS, COLOR_LABELS, WINE_LABELS, WINE_LABEL_NAMES, type CaveFile, type Estimable, type WineColor, type WineLabel } from '../../cave/types';
+import { COLORS, COLOR_LABELS, DRINKS, DRINK_LABELS, WINE_LABELS, WINE_LABEL_NAMES, toneOf, type CaveFile, type DrinkKind, type Estimable, type WineColor, type WineLabel } from '../../cave/types';
 import { Dot, recipeList } from './bits';
 
 // Fiche à vérifier (après lecture d'une étiquette), à remplir (saisie à la main) ou à modifier.
@@ -33,6 +33,8 @@ export function WineEditor(props: {
   kind?: WineKind;
   why?: string;
   title?: string;
+  /** Le type ne change plus (vin avec des bouteilles en cave). */
+  lockDrink?: boolean;
   /** Saisie à la main : un vin déjà eu, choisi dans les suggestions, remplit la fiche. */
   onPickKnown?: (draft: WineDraft) => void;
   /** Saisie à la main : ChatGPT remplit la fiche d'après le nom tapé. */
@@ -67,7 +69,14 @@ export function WineEditor(props: {
   const [color, setColor] = useState<WineColor | null>(props.mode === 'manual' && !i.domaine ? null : i.color);
   const [pairRecipes, setPairRecipes] = useState(i.pairRecipes);
   const [labels, setLabels] = useState<WineLabel[]>(i.labels ?? []);
-  const [kind, setKind] = useState<WineKind>(props.kind ?? 'cave');
+  const [drink, setDrink] = useState<DrinkKind>(i.drink ?? 'vin');
+  const wine = drink === 'vin';
+  // « Ma cave » ne range que du vin : une autre boisson est dégustée ou mise en envie.
+  const [kind, setKind] = useState<WineKind>(i.drink && i.drink !== 'vin' && (props.kind ?? 'cave') === 'cave' ? 'ailleurs' : (props.kind ?? 'cave'));
+  const pickDrink = (d: DrinkKind) => {
+    setDrink(d);
+    if (d !== 'vin' && kind === 'cave') setKind('ailleurs');
+  };
   const [qty, setQty] = useState(1);
   const set = (k: keyof typeof f) => (e: { currentTarget: { value: string } }) => {
     const v = e.currentTarget.value;
@@ -84,10 +93,11 @@ export function WineEditor(props: {
     setF((cur) => ({ ...cur, recipeInput: r ? '' : title }));
   };
 
+  const canSave = (!wine || !!color) && !!(f.domaine.trim() || f.appellation.trim());
   const save = () => {
-    if (!color || !(f.domaine.trim() || f.appellation.trim())) return;
-    let from = yearOf(f.from);
-    let to = yearOf(f.to);
+    if (!canSave) return;
+    let from = wine ? yearOf(f.from) : null;
+    let to = wine ? yearOf(f.to) : null;
     if (from && to && from > to) [from, to] = [to, from];
     const pairings = f.pairings
       .split(',')
@@ -98,7 +108,8 @@ export function WineEditor(props: {
       domaine: f.domaine.trim(),
       cuvee: f.cuvee.trim(),
       vintage: yearOf(f.vintage),
-      color,
+      drink: wine ? undefined : drink,
+      color: color ?? 'blanc',
       appellation: f.appellation.trim(),
       region: f.region.trim(),
       country: f.country.trim(),
@@ -127,17 +138,22 @@ export function WineEditor(props: {
     props.onSave({ draft, kind, slot: { place: f.place.trim() || 'En attente', shelf: f.shelf.trim(), n: qty }, why: f.why.trim() });
   };
 
-  const heading = props.title ?? (props.mode === 'edit' ? 'Modifier le vin' : props.mode === 'read' ? 'Vérifier le vin' : 'Nouveau vin');
+  const heading =
+    props.title ??
+    (wine
+      ? props.mode === 'edit' ? 'Modifier le vin' : props.mode === 'read' ? 'Vérifier le vin' : 'Nouveau vin'
+      : props.mode === 'edit' ? 'Modifier la boisson' : props.mode === 'read' ? 'Vérifier la boisson' : 'Nouvelle boisson');
   const estFields = (
     <>
       <div class="field">
-        <label for="v-cep">Cépages {est('grapes')}</label>
-        <input id="v-cep" class="input" value={f.grapes} placeholder="ex. Syrah, grenache" onInput={set('grapes')} />
+        <label for="v-cep">{wine ? 'Cépages' : 'Ingrédients'} {est('grapes')}</label>
+        <input id="v-cep" class="input" value={f.grapes} placeholder={wine ? 'ex. Syrah, grenache' : 'ex. Malt d’orge, houblon Citra'} onInput={set('grapes')} />
       </div>
       <div class="field">
         <label for="v-style">Style {est('style')}</label>
-        <input id="v-style" class="input" value={f.style} placeholder="ex. Fruit rouge, frais, tanins souples" onInput={set('style')} />
+        <input id="v-style" class="input" value={f.style} placeholder={wine ? 'ex. Fruit rouge, frais, tanins souples' : 'ex. Amère, agrumes, 6,5 %'} onInput={set('style')} />
       </div>
+      {wine && (
       <div class="fgrid2">
         <div class="field">
           <label for="v-f1">À boire dès {est('window')}</label>
@@ -148,6 +164,7 @@ export function WineEditor(props: {
           <input id="v-f2" class="input" inputMode="numeric" value={f.to} placeholder="année" onInput={set('to')} />
         </div>
       </div>
+      )}
       <div class="field">
         <label for="v-acc">Accords {est('pairings')}</label>
         {pairRecipes.length > 0 && (
@@ -198,15 +215,28 @@ export function WineEditor(props: {
           Lu sur ta photo. Corrige ce qui doit l’être.
         </p>
       )}
+      {!props.lockDrink && (
+        <div class="field">
+          <label>Boisson</label>
+          <div class="choice" role="group" aria-label="Type de boisson">
+            {DRINKS.map((d) => (
+              <button key={d} aria-pressed={drink === d} onClick={() => pickDrink(d)}>
+                {d !== 'vin' && <Dot color={d} size={10} />}
+                {DRINK_LABELS[d]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div class="field">
-        <label for="v-dom">Domaine ou château</label>
-        <input id="v-dom" class="input" value={f.domaine} placeholder="ex. Domaine Lapierre" autoComplete="off" onInput={set('domaine')} />
+        <label for="v-dom">{wine ? 'Domaine ou château' : 'Producteur'}</label>
+        <input id="v-dom" class="input" value={f.domaine} placeholder={wine ? 'ex. Domaine Lapierre' : 'ex. Brasserie de la Vallée, distillerie…'} autoComplete="off" onInput={set('domaine')} />
         {(props.onPickKnown || props.onLookup) && f.domaine !== i.domaine && f.domaine.trim().length >= 2 && (
           <div class="known" role="list" aria-label="Vins correspondants">
             {props.onPickKnown &&
               knownWines(props.data, f.domaine).map(({ draft, vintages }) => (
                 <button key={`${draft.domaine}|${draft.cuvee}`} class="known-row" role="listitem" onClick={() => props.onPickKnown!(draft)}>
-                  <Dot color={draft.color} />
+                  <Dot color={toneOf(draft)} />
                   <span class="t">
                     <b>{[draft.domaine, draft.cuvee].filter(Boolean).join(' · ')}</b>
                     <span class="meta">
@@ -229,29 +259,31 @@ export function WineEditor(props: {
       </div>
       <div class="fgrid2">
         <div class="field">
-          <label for="v-cuv">Cuvée</label>
+          <label for="v-cuv">{wine ? 'Cuvée' : 'Nom'}</label>
           <input id="v-cuv" class="input" value={f.cuvee} onInput={set('cuvee')} />
         </div>
         <div class="field">
           <label for="v-mil">Millésime</label>
-          <input id="v-mil" class="input" inputMode="numeric" value={f.vintage} placeholder="vide = non millésimé" onInput={set('vintage')} />
+          <input id="v-mil" class="input" inputMode="numeric" value={f.vintage} placeholder={wine ? 'vide = non millésimé' : 'facultatif'} onInput={set('vintage')} />
         </div>
       </div>
-      <div class="field">
-        <label>Couleur</label>
-        <div class="choice" role="group" aria-label="Couleur">
-          {COLORS.map((c) => (
-            <button key={c} aria-pressed={color === c} onClick={() => setColor(c)}>
-              <Dot color={c} size={10} />
-              {COLOR_LABELS[c]}
-            </button>
-          ))}
+      {wine && (
+        <div class="field">
+          <label>Couleur</label>
+          <div class="choice" role="group" aria-label="Couleur">
+            {COLORS.map((c) => (
+              <button key={c} aria-pressed={color === c} onClick={() => setColor(c)}>
+                <Dot color={c} size={10} />
+                {COLOR_LABELS[c]}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
       <div class="fgrid2">
         <div class="field">
-          <label for="v-app">Appellation</label>
-          <input id="v-app" class="input" value={f.appellation} onInput={set('appellation')} />
+          <label for="v-app">{wine ? 'Appellation' : 'Type ou style'}</label>
+          <input id="v-app" class="input" value={f.appellation} placeholder={wine ? '' : 'ex. IPA, cidre brut, single malt'} onInput={set('appellation')} />
         </div>
         <div class="field">
           <label for="v-reg">Région {est('region')}</label>
@@ -267,9 +299,20 @@ export function WineEditor(props: {
           <label for="v-size">Format</label>
           <input id="v-size" class="input" list="v-sizes" value={f.size} placeholder="75 cl" onInput={set('size')} />
           <datalist id="v-sizes">
-            <option value="Demi-bouteille" />
-            <option value="Magnum" />
-            <option value="Jéroboam" />
+            {wine ? (
+              <>
+                <option value="Demi-bouteille" />
+                <option value="Magnum" />
+                <option value="Jéroboam" />
+              </>
+            ) : (
+              <>
+                <option value="33 cl" />
+                <option value="50 cl" />
+                <option value="70 cl" />
+                <option value="1 l" />
+              </>
+            )}
           </datalist>
         </div>
       </div>
@@ -298,15 +341,17 @@ export function WineEditor(props: {
 
       {isNew && (
         <div class="field">
-          <label>Ce vin est…</label>
-          <div class="choice" role="group" aria-label="Ce vin est">
+          <label>{wine ? 'Ce vin est…' : 'Cette boisson est…'}</label>
+          <div class="choice" role="group" aria-label="Où le ranger">
             {(
               [
                 ['cave', 'En cave'],
-                ['ailleurs', 'Dégusté ailleurs'],
+                ['ailleurs', wine ? 'Dégusté ailleurs' : 'Dégustée'],
                 ['envie', 'Une envie'],
               ] as const
-            ).map(([k, n]) => (
+            )
+              .filter(([k]) => wine || k !== 'cave')
+              .map(([k, n]) => (
               <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>
                 {n}
               </button>
@@ -379,10 +424,10 @@ export function WineEditor(props: {
           <textarea id="v-notes" class="ftext" value={f.notes} onInput={set('notes')} />
         </div>
       )}
-      <button class="btn primary block" disabled={!color || !(f.domaine.trim() || f.appellation.trim())} onClick={save}>
+      <button class="btn primary block" disabled={!canSave} onClick={save}>
         {!isNew ? 'Enregistrer' : kind === 'cave' ? `Ranger ${qty} bouteille${qty > 1 ? 's' : ''}` : kind === 'envie' ? 'Ajouter aux envies' : 'Continuer : noter la dégustation'}
       </button>
-      {!color && <p class="note center">Choisis une couleur pour enregistrer.</p>}
+      {wine && !color && <p class="note center">Choisis une couleur pour enregistrer.</p>}
     </Sheet>
   );
 }

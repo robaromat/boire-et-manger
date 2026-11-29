@@ -13,7 +13,7 @@ import {
   addWish, avgRating, bottles, deleteWine, placeOptions, shelfOptions, removeExit, setStock, slotLabel, takeBottle, todayIso, updateExit, updateWine,
   vintageLabel, windowState, wineName, type WineDraft,
 } from '../../cave/ops';
-import { COLOR_LABELS, REASON_LABELS, WINE_LABEL_NAMES, isTasting, type Exit, type Reason, type Slot, type Wine } from '../../cave/types';
+import { COLOR_LABELS, DRINK_LABELS, REASON_LABELS, WINE_LABEL_NAMES, drinkOf, isTasting, isWine, toneOf, type Exit, type Reason, type Slot, type Wine } from '../../cave/types';
 import { caveEngine, mutateCave } from '../../sync/store';
 import { Cover, shortDate } from '../recettes/bits';
 import { Viewer } from '../recettes/Page';
@@ -112,7 +112,7 @@ export function WinePage({ w, onBack, start }: { w: Wine; onBack: () => void; st
   return (
     <>
       <div class="rpage-scroll">
-        <div class="wtop" style={`--wc:var(--w-${w.color})`}>
+        <div class="wtop" style={`--wc:var(--w-${toneOf(w)})`}>
           {label ? (
             <button class="wtop-photo" onClick={() => setSheet({ k: 'viewer', photo: w.label! })} aria-label="Agrandir la photo de l’étiquette">
               <img src={label} alt="Étiquette" />
@@ -133,12 +133,12 @@ export function WinePage({ w, onBack, start }: { w: Wine; onBack: () => void; st
         </div>
         <div class="fiche">
           <h1>
-            {wineName(w)} {vintageLabel(w)}
+            {wineName(w)} {isWine(w) ? vintageLabel(w) : (w.vintage ?? '')}
           </h1>
           <div class="chipsline">
             <span class="rtag plain">
-              <Dot color={w.color} size={10} />
-              {COLOR_LABELS[w.color]}
+              <Dot color={toneOf(w)} size={10} />
+              {isWine(w) ? COLOR_LABELS[w.color] : DRINK_LABELS[drinkOf(w)]}
             </span>
             {w.appellation && <span class="rtag plain">{w.appellation}</span>}
             {w.region && <span class="rtag plain">{w.region}</span>}
@@ -154,6 +154,20 @@ export function WinePage({ w, onBack, start }: { w: Wine; onBack: () => void; st
               </span>
             )}
           </div>
+          {!isWine(w) ? (
+            // Autre boisson : pas de stock ni de cave, seulement des dégustations.
+            <div class="stock">
+              <span class="t">
+                <b>{DRINK_LABELS[drinkOf(w)]}</b>
+                <div class="meta">Dans « Dégustés » et « Envies » ; « Ma cave » ne range que du vin.</div>
+              </span>
+              <button class="btn primary" onClick={() => setSheet({ k: 'drank', reason: 'exterieur' })}>
+                <Icon name="glass" />
+                Je l’ai bu
+              </button>
+            </div>
+          ) : (
+          <>
           <div class="stock">
             <span class="big">{n}</span>
             <span class="t">
@@ -230,14 +244,16 @@ export function WinePage({ w, onBack, start }: { w: Wine; onBack: () => void; st
               Déplacer ou ajouter des bouteilles
             </button>
           </section>
+          </>
+          )}
 
           {(w.grapes || w.style || w.price != null || w.bought || w.country || w.notes) && (
             <section class="block">
-              <h2>Le vin</h2>
+              <h2>{isWine(w) ? 'Le vin' : 'La boisson'}</h2>
               <div class="kv">
                 {w.grapes && (
                   <>
-                    <span>Cépages</span>
+                    <span>{isWine(w) ? 'Cépages' : 'Ingrédients'}</span>
                     <span>
                       {w.grapes} {w.estimated.includes('grapes') && <span class="wtag est">estimation</span>}
                     </span>
@@ -322,7 +338,9 @@ export function WinePage({ w, onBack, start }: { w: Wine; onBack: () => void; st
                   />
                 ))
               ) : (
-                <p class="note">Aucune bouteille sortie. « Sortir » baisse le stock et te demande pourquoi : bue, offerte, bouchonnée…</p>
+                <p class="note">
+                  {isWine(w) ? 'Aucune bouteille sortie. « Sortir » baisse le stock et te demande pourquoi : bue, offerte, bouchonnée…' : 'Pas encore de dégustation. « Je l’ai bu » pour en noter une.'}
+                </p>
               )}
             </div>
           </section>
@@ -341,6 +359,7 @@ export function WinePage({ w, onBack, start }: { w: Wine; onBack: () => void; st
           data={caveEngine.value.data.value}
           initial={w}
           mode="edit"
+          lockDrink={n > 0}
           onClose={close}
           onSave={({ draft }) => {
             mutateCave((d) => updateWine(d, w.id, draft as Partial<WineDraft>));

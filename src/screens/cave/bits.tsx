@@ -1,7 +1,7 @@
 import { Icon, type IconName } from '../../components/Icon';
 import { usePhoto } from '../../photos/photos';
 import { bottles, slotLabel, vintageLabel, windowLabel, windowState, wineName } from '../../cave/ops';
-import type { Reason, Wine, WineColor } from '../../cave/types';
+import { isWine, toneOf, type Reason, type Tone, type Wine } from '../../cave/types';
 import { recipesEngine } from '../../sync/store';
 import { fmtRating } from '../../cave/rating';
 
@@ -10,7 +10,7 @@ import { fmtRating } from '../../cave/rating';
 export const YEAR = () => new Date().getFullYear();
 
 /** Bouteille dessinée, de la couleur du vin. */
-export function BottleArt({ color }: { color: WineColor }) {
+export function BottleArt({ color }: { color: Tone }) {
   return (
     <svg viewBox="0 0 34 54" width="34" height="54" aria-hidden="true">
       <path d="M14 2h6v10c0 2 6 4 6 11v27a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V23c0-7 6-9 6-11z" fill={`var(--w-${color})`} stroke="rgba(0,0,0,.18)" />
@@ -19,7 +19,7 @@ export function BottleArt({ color }: { color: WineColor }) {
   );
 }
 
-export const Dot = ({ color, size }: { color: WineColor; size?: number }) => (
+export const Dot = ({ color, size }: { color: Tone; size?: number }) => (
   <i class="wdot" style={`--wc:var(--w-${color})${size ? `;width:${size}px;height:${size}px` : ''}`} aria-hidden="true" />
 );
 
@@ -37,13 +37,13 @@ export function WineArt({ w }: { w: Wine }) {
   if (!url)
     return (
       <span class="bottle">
-        <BottleArt color={w.color} />
+        <BottleArt color={toneOf(w)} />
       </span>
     );
   return (
-    <span class="wphoto" style={`--wc:var(--w-${w.color})`}>
+    <span class="wphoto" style={`--wc:var(--w-${toneOf(w)})`}>
       <img src={url} alt="" loading="lazy" />
-      <Dot color={w.color} />
+      <Dot color={toneOf(w)} />
     </span>
   );
 }
@@ -69,7 +69,7 @@ export function WineRow({ w, current, onOpen, sub, count }: { w: Wine; current?:
       </span>
       <span class="side">
         {n > 0 && <span class="n">×{n}</span>}
-        <span class={`wtag ${st === 'late' ? 'late' : w.estimated.includes('window') ? 'est' : 'plain'}`}>{windowLabel(w, y)}</span>
+        {isWine(w) && <span class={`wtag ${st === 'late' ? 'late' : w.estimated.includes('window') ? 'est' : 'plain'}`}>{windowLabel(w, y)}</span>}
       </span>
     </button>
   );
@@ -88,7 +88,7 @@ export const REASON_ICONS: Record<Reason, IconName> = {
 };
 
 /** Photo (étiquette, dégustation) ou pastille de la couleur du vin. */
-export function Thumb({ photo, color }: { photo?: string; color: WineColor }) {
+export function Thumb({ photo, color }: { photo?: string; color: Tone }) {
   const url = usePhoto(photo, 'thumb');
   return <span class="wthumb" style={`--wc:var(--w-${color})`}>{url ? <img src={url} alt="" loading="lazy" /> : <Icon name="glass" />}</span>;
 }

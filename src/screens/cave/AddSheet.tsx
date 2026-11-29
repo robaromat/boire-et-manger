@@ -27,6 +27,8 @@ export function AddSheet(props: {
   data: CaveFile;
   /** Envie achetée : la fiche s'ouvre pré-remplie, « En cave ». */
   prefill?: { draft: WineDraft; kind: WineKind };
+  /** Choix proposé d'office pour une nouvelle fiche : « Dégustés » → dégustée, « Envies » → envie. */
+  kind?: WineKind;
   onClose: () => void;
   onSave: (r: AddWineResult) => void;
 }) {
@@ -81,8 +83,8 @@ export function AddSheet(props: {
         data={props.data}
         initial={phase.draft}
         mode={phase.mode}
-        kind={props.prefill?.kind}
-        title={props.prefill ? 'Ranger en cave' : undefined}
+        kind={props.prefill?.kind ?? props.kind}
+        title={props.prefill ? (props.prefill.kind === 'cave' ? 'Ranger en cave' : 'Noter la dégustation') : undefined}
         onClose={props.onClose}
         onSave={(r) => props.onSave({ ...r, labelFile })}
       />
@@ -115,8 +117,8 @@ export function AddSheet(props: {
   const manual = () => setPhase({ kind: 'edit', mode: 'manual', labelFile: null, draft: emptyWineDraft() });
 
   return (
-    <Sheet onClose={props.onClose} label="Ajouter un vin">
-      <h2>Ajouter un vin</h2>
+    <Sheet onClose={props.onClose} label={props.kind && props.kind !== 'cave' ? 'Ajouter une boisson' : 'Ajouter un vin'}>
+      <h2>{props.kind && props.kind !== 'cave' ? 'Ajouter une boisson' : 'Ajouter un vin'}</h2>
       {phase.error && (
         <div class="notice" role="alert">
           {phase.error}

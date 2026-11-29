@@ -1,5 +1,5 @@
 import { newId } from '../lib/ids';
-import { DEFAULT_PLACES, WINE_LABEL_NAMES, sortPurchases, type Purchase, isTasting, type CaveFile, type Exit, type PlaceDef, type Slot, type Wine, type WineColor, type Wish } from './types';
+import { DEFAULT_PLACES, DRINK_LABELS, drinkOf, isWine, type DrinkKind, WINE_LABEL_NAMES, sortPurchases, type Purchase, isTasting, type CaveFile, type Exit, type PlaceDef, type Slot, type Wine, type WineColor, type Wish } from './types';
 
 // Opérations sur la cave, sans effet de bord (testées dans cave.test.ts).
 
@@ -33,15 +33,17 @@ const now = () => new Date().toISOString();
 
 export const bottles = (w: Wine) => w.stock.reduce((a, s) => a + s.n, 0);
 export const totalBottles = (d: CaveFile) => d.wines.reduce((a, w) => a + bottles(w), 0);
-export const inCellar = (d: CaveFile) => d.wines.filter((w) => bottles(w) > 0);
+/** Vins avec des bouteilles en cave (« Ma cave » ne range que du vin). */
+export const inCellar = (d: CaveFile) => d.wines.filter((w) => bottles(w) > 0 && isWine(w));
 
 /** « Domaine Lapierre » ou « Domaine des Roches Neuves · Terres de Chinon ». */
-export function wineName(w: Pick<Wine, 'domaine' | 'cuvee' | 'appellation'>): string {
-  const dom = w.domaine.trim() || w.appellation.trim() || 'Vin sans nom';
+export function wineName(w: Pick<Wine, 'domaine' | 'cuvee' | 'appellation'> & { drink?: DrinkKind }): string {
+  const dom = w.domaine.trim() || w.appellation.trim() || `${DRINK_LABELS[drinkOf(w)]} sans nom`;
   const cuv = w.cuvee.trim();
   return cuv && cuv.toLowerCase() !== dom.toLowerCase() && cuv.toLowerCase() !== w.appellation.trim().toLowerCase() ? `${dom} · ${cuv}` : dom;
 }
-export const vintageLabel = (w: Pick<Wine, 'vintage'>) => (w.vintage ? String(w.vintage) : 'NM');
+/** Millésime ; sans millésime, « NM » pour un vin, le type pour une autre boisson (« Bière »). */
+export const vintageLabel = (w: Pick<Wine, 'vintage'> & { drink?: DrinkKind }) => (w.vintage ? String(w.vintage) : isWine(w) ? 'NM' : DRINK_LABELS[drinkOf(w)]);
 
 export const slotLabel = (s: Pick<Slot, 'place' | 'shelf'>) => (s.shelf.trim() ? `${s.place} · ${s.shelf}` : s.place);
 const slotKey = (s: Pick<Slot, 'place' | 'shelf'>) => `${s.place.trim().toLowerCase()}|${s.shelf.trim().toLowerCase()}`;
@@ -213,10 +215,10 @@ export const norm = (s: string) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
-export function matchWine(w: Pick<Wine, 'domaine' | 'cuvee' | 'appellation' | 'region' | 'grapes' | 'vintage'> & { labels?: Wine['labels'] }, q: string): boolean {
+export function matchWine(w: Pick<Wine, 'domaine' | 'cuvee' | 'appellation' | 'region' | 'grapes' | 'vintage'> & { labels?: Wine['labels']; drink?: DrinkKind }, q: string): boolean {
   const words = norm(q).split(' ').filter(Boolean);
   if (!words.length) return true;
-  const hay = norm([w.domaine, w.cuvee, w.appellation, w.region, w.grapes, w.vintage ?? '', ...(w.labels ?? []).map((l) => WINE_LABEL_NAMES[l])].join(' '));
+  const hay = norm([w.domaine, w.cuvee, w.appellation, w.region, w.grapes, w.vintage ?? '', DRINK_LABELS[drinkOf(w)], ...(w.labels ?? []).map((l) => WINE_LABEL_NAMES[l])].join(' '));
   return words.every((x) => hay.includes(x));
 }
 
@@ -319,17 +321,21 @@ export interface WineFilter {
   place: string;
   region: string;
   appellation: string;
+  /** Type de boisson (Dégustés, Envies). */
+  drink: DrinkKind | null;
   /** Note minimale sur 10 : moyenne des dégustations du vin (ou note de la dégustation dans « Dégustés »). */
   minRating: number | null;
 }
-export const NO_FILTER: WineFilter = { color: null, place: '', region: '', appellation: '', minRating: null };
-export const filterActive = (f: WineFilter) => !!(f.color || f.place || f.region || f.appellation || f.minRating != null);
+export const NO_FILTER: WineFilter = { color: null, place: '', region: '', appellation: '', drink: null, minRating: null };
+export const filterActive = (f: WineFilter) => !!(f.color || f.place || f.region || f.appellation || f.drink || f.minRating != null);
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Le vin passe-t-il les filtres ? La cave regarde où sont ses bouteilles (ou, pour une dégustation, d'où elle sortait). */
 export function passFilter(w: Wine, f: WineFilter, from?: { place: string } | null, rating?: number | null): boolean {
-  if (f.color && w.color !== f.color) return false;
+  if (f.drink && drinkOf(w) !== f.drink) return false;
+  // La couleur ne concerne que les vins.
+  if (f.color && (!isWine(w) || w.color !== f.color)) return false;
   if (f.minRating != null) {
     const r = rating !== undefined ? rating : avgRating(w);
     if (r == null || r < f.minRating) return false;
@@ -406,6 +412,7 @@ export function knownWines(d: CaveFile, q: string, limit = 6): KnownWine[] {
         ...emptyWineDraft(),
         domaine: w.domaine,
         cuvee: w.cuvee,
+        ...(w.drink ? { drink: w.drink } : {}),
         color: w.color,
         appellation: w.appellation,
         region: w.region,

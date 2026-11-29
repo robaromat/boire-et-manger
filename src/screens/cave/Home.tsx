@@ -9,7 +9,7 @@ import {
   NO_FILTER, bottles, cellarPlan, drinkGroups, filterActive, filterChoices, inCellar, matchWine, onlyPlace, passFilter, removeWish, tastings, totalBottles, wineName, vintageLabel,
   type WineFilter,
 } from '../../cave/ops';
-import { COLORS, COLOR_LABELS, type CaveFile, type Wine, type Wish } from '../../cave/types';
+import { COLORS, COLOR_LABELS, DRINKS, DRINK_LABELS, drinkOf, isWine, toneOf, type CaveFile, type Wine, type Wish } from '../../cave/types';
 import { caveEngine, mutateCave } from '../../sync/store';
 import { shortDate } from '../recettes/bits';
 import { BottleArt, Dot, Score, Thumb, WineRow, YEAR, recipeTitle } from './bits';
@@ -241,7 +241,7 @@ export function Home(props: {
           </div>
           {all.map(({ wine, exit }) => (
             <button key={exit.id} class="tast" onClick={() => onOpen(wine.id)} aria-current={wine.id === openId ? 'true' : undefined}>
-              <Thumb photo={exit.photo ?? wine.label} color={wine.color} />
+              <Thumb photo={exit.photo ?? wine.label} color={toneOf(wine)} />
               <span>
                 <b>
                   {wineName(wine)} {vintageLabel(wine)}
@@ -258,33 +258,38 @@ export function Home(props: {
           ))}
           {!all.length && <p class="hint" style="padding-top:8px">{q ? 'Aucune dégustation ne correspond.' : 'Pas encore de dégustation notée.'}</p>}
           <p class="hint" style="padding-top:12px">
-            « + Vin » puis « Dégusté ailleurs » pour noter une bouteille bue au restaurant ou chez des amis, sans la mettre en cave.
+            « + Boisson » pour noter un vin bu au restaurant ou chez des amis, une bière, un cidre, un spiritueux… sans rien mettre en cave.
           </p>
         </>
       );
     } else {
-      const ws = data.wishes.filter((w) => matchWine({ ...w, region: '', grapes: '', vintage: null }, q));
+      const ws = data.wishes.filter(
+        (w) =>
+          matchWine({ ...w, region: '', grapes: '', vintage: null }, q) &&
+          (!f.drink || drinkOf(w) === f.drink) &&
+          (!f.color || (isWine(w) && w.color === f.color)),
+      );
       body = (
         <>
           <div class="sec-h">
             <h2>Envies</h2>
             <span>
-              {ws.length} vin{ws.length > 1 ? 's' : ''} à acheter
+              {ws.length} envie{ws.length > 1 ? 's' : ''}
             </span>
           </div>
           {ws.map((w) => (
             <div class="wrow" key={w.id}>
               <span class="bottle">
-                <BottleArt color={w.color ?? 'rouge'} />
+                <BottleArt color={toneOf(w)} />
               </span>
               <span class="t">
                 <b>{wineName(w)}</b>
-                {w.appellation && <span class="meta">{w.appellation}</span>}
+                {(w.appellation || !isWine(w)) && <span class="meta">{[isWine(w) ? '' : DRINK_LABELS[drinkOf(w)], w.appellation].filter(Boolean).join(' · ')}</span>}
                 {w.why && <span class="meta">{w.why}</span>}
               </span>
               <span class="side" style="grid-auto-flow:column;align-items:center">
                 <button class="btn small" onClick={() => props.onBought(w)}>
-                  Acheté
+                  {isWine(w) ? 'Acheté' : 'Goûté'}
                 </button>
                 <button
                   class="iconbtn"
@@ -302,7 +307,7 @@ export function Home(props: {
           ))}
           {!ws.length && <p class="hint" style="padding-top:8px">{q ? 'Aucune envie ne correspond.' : 'Pas d’envie pour l’instant.'}</p>}
           <p class="hint" style="padding-top:12px">
-            « Acheté » range le vin dans la cave : tu choisis la quantité, le lieu et la clayette. « + Vin » puis « Une envie » pour en ajouter.
+            « Acheté » range le vin dans la cave : tu choisis la quantité, le lieu et la clayette. Pour une autre boisson, « Goûté » note la dégustation. « + Boisson » pour en ajouter.
           </p>
         </>
       );
@@ -354,7 +359,7 @@ export function Home(props: {
       {data && (
         <button class="fab" onClick={props.onAdd}>
           <Icon name="plus" />
-          Vin
+          {view.value === 'bus' || view.value === 'envies' ? 'Boisson' : 'Vin'}
         </button>
       )}
       {filterOpen && data && <FilterSheet data={data} onClose={() => setFilterOpen(false)} />}
@@ -388,6 +393,7 @@ export function Home(props: {
 function ActiveFilters() {
   const f = filter.value;
   const chips: [string, Partial<WineFilter>][] = [];
+  if (f.drink) chips.push([DRINK_LABELS[f.drink], { drink: null }]);
   if (f.color) chips.push([COLOR_LABELS[f.color], { color: null }]);
   if (f.place) chips.push([f.place, { place: '' }]);
   if (f.region) chips.push([f.region, { region: '' }]);
@@ -415,7 +421,7 @@ function FilterSheet({ data, onClose }: { data: CaveFile; onClose: () => void })
   const set = (patch: Partial<WineFilter>) => (filter.value = { ...filter.value, ...patch });
   // Les choix tiennent compte des autres filtres : une région ne propose que ses appellations.
   const base = view.value === 'bus' ? data.wines : inCellar(data);
-  const pool = (except: keyof WineFilter) => base.filter((w) => passFilter(w, { ...f, place: '', [except]: except === 'color' || except === 'minRating' ? null : '' }));
+  const pool = (except: keyof WineFilter) => base.filter((w) => passFilter(w, { ...f, place: '', [except]: except === 'color' || except === 'minRating' || except === 'drink' ? null : '' }));
   const regions = filterChoices(pool('region')).regions;
   const apps = filterChoices(pool('appellation')).appellations;
   const places = filterChoices(inCellar(data).filter((w) => passFilter(w, { ...f, place: '' }))).places;
@@ -428,8 +434,21 @@ function FilterSheet({ data, onClose }: { data: CaveFile; onClose: () => void })
           Tout effacer
         </button>
       </div>
+      {(view.value === 'bus' || view.value === 'envies') && (
+        <div class="field">
+          <label>Boisson</label>
+          <div class="choice" role="group" aria-label="Type de boisson">
+            {DRINKS.map((d) => (
+              <button key={d} aria-pressed={f.drink === d} onClick={() => set({ drink: f.drink === d ? null : d })}>
+                {d !== 'vin' && <Dot color={d} size={10} />}
+                {DRINK_LABELS[d]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div class="field">
-        <label>Couleur</label>
+        <label>Couleur{view.value === 'bus' || view.value === 'envies' ? ' (vins)' : ''}</label>
         <div class="choice" role="group" aria-label="Couleur">
           {COLORS.map((c) => (
             <button key={c} aria-pressed={f.color === c} onClick={() => set({ color: f.color === c ? null : c })}>

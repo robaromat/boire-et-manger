@@ -40,6 +40,12 @@
   --w-rose: #e08a9a;
   --w-bulles: #b9c27a;
   --w-doux: #c98a2b;
+  /* Autres boissons (Dégustés, Envies) */
+  --w-biere: #b9822a;
+  --w-cidre: #a4a63a;
+  --w-spiritueux: #6e4a2e;
+  --w-jus: #d9822b;
+  --w-autre: #5a6a7a;
   --label-bg: #f7f1e1;
   --label-ink: #3b2a1d;
 
@@ -91,6 +97,11 @@
     --w-rose: #f0a7b5;
     --w-bulles: #cdd58e;
     --w-doux: #e2a54a;
+    --w-biere: #d9a54a;
+    --w-cidre: #c3c45c;
+    --w-spiritueux: #b08660;
+    --w-jus: #ee9f52;
+    --w-autre: #8fa0b0;
     --cook-bg: #0f120f;
     --cook-line: #2c322b;
   }
