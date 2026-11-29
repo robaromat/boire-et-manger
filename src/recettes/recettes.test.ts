@@ -37,6 +37,26 @@ describe('étapes et quantités', () => {
     expect(stepText(r, r.steps[1]!, 8)).toBe('Verser 800 ml de lait de coco et 1,6 kg de pois chiches.');
     expect(stepText(r, r.steps[0]!, 2)).toBe('Émincer 1 oignons.');
   });
+  it('donne le nom de l’ingrédient quand l’étape ne le dit pas', () => {
+    const q = (n: number | null, u: string | null) => [{ n, u }];
+    const chou = {
+      ...r,
+      servings: 4,
+      ingredients: [
+        { name: 'Margarine', qty: q(50, 'g') },
+        { name: 'Vinaigre', qty: q(1.5, 'c. à s.') },
+        { name: 'Pommes', qty: q(2, 'unités') },
+        { name: 'Huile d’olive', qty: q(2, 'c. à s.') },
+        { name: 'Gousses d’ail', qty: q(4, 'gousses') },
+        { name: 'Sel', qty: [] },
+      ],
+      steps: ['Faire fondre {0} dans une cocotte.', 'Incorporer {1}, {2} et {5}.', 'Arroser de {3} et ajouter {4}.', 'Verser {1} de vinaigre.'],
+    } as Recipe;
+    expect(stepText(chou, chou.steps[0]!, 4)).toBe('Faire fondre 50 g de margarine dans une cocotte.');
+    expect(stepText(chou, chou.steps[1]!, 4)).toBe('Incorporer 1,5 c. à s. de vinaigre, 2 pommes et sel.');
+    expect(stepText(chou, chou.steps[2]!, 4)).toBe('Arroser de 2 c. à s. d’huile d’olive et ajouter 4 gousses d’ail.');
+    expect(stepText(chou, chou.steps[3]!, 4)).toBe('Verser 1,5 c. à s. de vinaigre.');
+  });
   it('passe par « [Ingrédient] » dans le formulaire', () => {
     const text = stepsToEditor(r);
     expect(text).toBe('Émincer [Oignons] oignons.\nVerser [Lait de coco] de lait de coco et [Pois chiches cuits] de pois chiches.');

@@ -83,6 +83,28 @@ export function inlineQty(q: QtyPart[]): string {
 
 export type StepPart = string | { qty: string };
 
+const STOP = new Set(['de', 'des', 'du', 'la', 'le', 'les', 'en', 'au', 'aux', 'et', 'ou', 'a']);
+
+/**
+ * Quantité d'une étape, avec le nom de l'ingrédient quand le texte ne le donne pas juste après : ChatGPT écrit
+ * parfois « Incorporer {6} » pour tout l'ingrédient, et l'étape n'affichait que « 1 c. à s. ».
+ */
+export function withName(qty: string, ing: RecipeIngredient, parts: QtyPart[], after: string): string {
+  const name = ing.name.trim().toLowerCase();
+  if (!qty) return name;
+  const words = normalizeName(name)
+    .split(' ')
+    .filter((w) => w.length >= 3 && !STOP.has(w));
+  const next = normalizeName(after);
+  if (!words.length || words.some((w) => next.includes(w.slice(0, 4)))) return qty;
+  const unit = parts.length === 1 ? (parts[0]!.u ?? '') : 'x';
+  // « 2 pommes », « 4 gousses d'ail » : le nombre suffit devant le nom.
+  if (!unit || /^unit/.test(normalizeName(unit)) || normalizeName(name).startsWith(normalizeName(unit).slice(0, 4))) {
+    return parts.length === 1 && parts[0]!.n != null ? `${parts[0]!.n.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ${name}` : `${qty} ${name}`;
+  }
+  return `${qty} ${/^[aeiouyhâàéèêëîïôœû]/i.test(name) ? 'd’' : 'de '}${name}`;
+}
+
 /** Découpe une étape : texte et quantités (« {n} ») mises à l'échelle. */
 export function stepParts(r: Recipe, step: string, portions: number): StepPart[] {
   const out: StepPart[] = [];
@@ -90,8 +112,8 @@ export function stepParts(r: Recipe, step: string, portions: number): StepPart[]
   for (const m of step.matchAll(/\{(\d+)\}/g)) {
     const ing = r.ingredients[Number(m[1])];
     out.push(step.slice(last, m.index));
-    out.push(ing ? { qty: inlineQty(scaledQty(r, ing, portions)) || ing.name.toLowerCase() } : m[0]);
     last = m.index! + m[0].length;
+    out.push(ing ? { qty: withName(inlineQty(scaledQty(r, ing, portions)), ing, scaledQty(r, ing, portions), step.slice(last, last + 40)) } : m[0]);
   }
   out.push(step.slice(last));
   return out.filter((p) => p !== '');
