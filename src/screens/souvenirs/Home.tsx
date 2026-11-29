@@ -30,6 +30,10 @@ const mapApi: { current: MapApi | null } = { current: null };
 
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
+// Liste affichée par morceaux (près de 2 000 lieux après l'import Mapstr) ; repart du début quand la recherche change.
+const PAGE = 150;
+const shown = signal<{ key: string; n: number }>({ key: '', n: PAGE });
+
 export function Home({ data, openId, onOpen, onAdd }: { data: SouvenirsFile | null; openId?: string; onOpen: (id: string) => void; onAdd: (query?: string) => void }) {
   const e = souvenirsEngine.value;
   const q = query.value.trim();
@@ -132,6 +136,8 @@ export function Home({ data, openId, onOpen, onAdd }: { data: SouvenirsFile | nu
           : // Les lieux jamais visités (à essayer) après ceux qu'on a visités, du plus récemment ajouté au plus ancien.
             (b.visits[0]?.date ?? '').localeCompare(a.visits[0]?.date ?? '') || b.createdAt.localeCompare(a.createdAt),
     );
+    const listKey = [q, status.value, type.value, sort.value].join('|');
+    const limit = shown.value.key === listKey ? shown.value.n : PAGE;
     body = (
       <>
         <div class="sec-h">
@@ -151,9 +157,14 @@ export function Home({ data, openId, onOpen, onAdd }: { data: SouvenirsFile | nu
             <option value="proche">Plus proches</option>
           </select>
         </div>
-        {sorted.map((p) => (
+        {sorted.slice(0, limit).map((p) => (
           <PlaceRow key={p.id} p={p} current={p.id === openId} onOpen={() => onOpen(p.id)} />
         ))}
+        {sorted.length > limit && (
+          <button class="btn ghost block" style="margin:12px 16px;width:calc(100% - 32px)" onClick={() => (shown.value = { key: listKey, n: limit + PAGE })}>
+            Afficher {Math.min(PAGE, sorted.length - limit)} lieux de plus ({sorted.length - limit} restants)
+          </button>
+        )}
         {!list.length && <p class="hint">Aucun lieu ne correspond.</p>}
         {q && <AddFromSearch q={q} onAdd={onAdd} />}
       </>

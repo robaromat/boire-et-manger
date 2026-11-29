@@ -9,7 +9,7 @@
 
 /* Carte */
 .smapwrap { position: relative; flex: 1; min-height: 0; border-top: 1px solid var(--line); }
-.smap { position: absolute; inset: 0; background: var(--bg); }
+.smap { position: absolute; inset: 0; isolation: isolate; background: var(--bg); }
 .smap-in { position: absolute; inset: 0; }
 .smap-fail { position: absolute; inset: auto 12px 12px; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--card); color: var(--muted); font-size: 14px; z-index: 500; }
 .smap .leaflet-container { background: var(--bg); font-family: var(--f-ui); }
@@ -148,3 +148,7 @@
 .smap-fail { display: flex; gap: 10px; align-items: center; justify-content: space-between; color: var(--ink); }
 .prow.addq b { color: var(--accent); }
 .snack button + button { margin-left: 6px; }
+/* Lieux regroupés sur la carte (beaucoup de lieux, ex. import Mapstr) */
+.scluster { display: grid; place-items: center; }
+.scluster span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; font-size: 14px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent), 0 2px 8px rgba(0, 0, 0, 0.25); font-variant-numeric: tabular-nums; }
+.scluster.todo span { background: var(--card); color: var(--accent); border: 2px dashed var(--accent); }

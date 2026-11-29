@@ -77,7 +77,11 @@ export function MapView(props: {
         if (props.start) m.setView([props.start.lat, props.start.lon], props.pick ? 17 : 16);
         else if (props.mini && located[0]) m.setView([located[0].lat!, located[0].lon!], 16);
         else if (!props.mini && !props.pick && lastView) m.setView(lastView.center, lastView.zoom);
-        else if (located.length > 1) m.fitBounds(lf.latLngBounds(located.map((p) => [p.lat!, p.lon!] as [number, number])), { padding: [40, 40], maxZoom: 16 });
+        else if (located.length > 60) {
+          // Beaucoup de lieux (import Mapstr) : on part du cœur de la carte (point médian), pas du monde entier.
+          const med = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+          m.setView([med(located.map((p) => p.lat!)), med(located.map((p) => p.lon!))], 12);
+        } else if (located.length > 1) m.fitBounds(lf.latLngBounds(located.map((p) => [p.lat!, p.lon!] as [number, number])), { padding: [40, 40], maxZoom: 16 });
         else if (located[0]) m.setView([located[0].lat!, located[0].lon!], 15);
         else m.setView([46.6, 2.4], 5); // la France entière
         if (!props.mini && !props.pick)
@@ -105,13 +109,14 @@ export function MapView(props: {
     };
   }, []);
 
-  // Marqueurs
+  // Marqueurs : seulement ceux de la zone affichée ; les lieux proches à l'écran sont regroupés en une pastille
+  // numérotée (toucher = zoomer dessus). Redessinés à chaque déplacement de la carte.
   useEffect(() => {
     const lf = L.current;
-    if (!ready || !lf || !layer.current || props.pick) return;
-    layer.current.clearLayers();
-    for (const p of props.places) {
-      if (p.lat == null || p.lon == null) continue;
+    const m = map.current;
+    const group = layer.current;
+    if (!ready || !lf || !m || !group || props.pick) return;
+    const pin = (p: Place) => {
       const on = props.selected === p.id;
       const icon = lf.divIcon({
         className: `smark${p.todo ? ' todo' : ''}${on ? ' on' : ''}`,
@@ -119,13 +124,50 @@ export function MapView(props: {
         iconSize: [36, 36],
         iconAnchor: [18, 36],
       });
-      const mk = lf.marker([p.lat, p.lon], { icon, keyboard: !props.mini, interactive: !props.mini, title: p.name, zIndexOffset: on ? 1000 : 0 });
+      const mk = lf.marker([p.lat!, p.lon!], { icon, keyboard: !props.mini, interactive: !props.mini, title: p.name, zIndexOffset: on ? 1000 : 0 });
       if (!props.mini) mk.on('click', (e) => {
         lf.DomEvent.stopPropagation(e);
         sel.current?.(p.id);
       });
-      layer.current.addLayer(mk);
-    }
+      group.addLayer(mk);
+    };
+    const cluster = (ps: Place[]) => {
+      const lat = ps.reduce((a, p) => a + p.lat!, 0) / ps.length;
+      const lon = ps.reduce((a, p) => a + p.lon!, 0) / ps.length;
+      const size = ps.length < 10 ? 34 : ps.length < 100 ? 40 : 46;
+      const todo = ps.every((p) => p.todo);
+      const icon = lf.divIcon({ className: `scluster${todo ? ' todo' : ''}`, html: `<span>${ps.length}</span>`, iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+      const mk = lf.marker([lat, lon], { icon, title: `${ps.length} lieux` });
+      mk.on('click', (e) => {
+        lf.DomEvent.stopPropagation(e);
+        const b = lf.latLngBounds(ps.map((p) => [p.lat!, p.lon!] as [number, number]));
+        if (b.getNorthEast().equals(b.getSouthWest())) m.setView(b.getCenter(), Math.min(19, m.getZoom() + 3));
+        else m.fitBounds(b, { padding: [50, 50], maxZoom: 19 });
+      });
+      group.addLayer(mk);
+    };
+    const draw = () => {
+      group.clearLayers();
+      const z = m.getZoom();
+      const view = m.getBounds().pad(0.25);
+      const cells = new Map<string, Place[]>();
+      for (const p of props.places) {
+        if (p.lat == null || p.lon == null || !view.contains([p.lat, p.lon])) continue;
+        if (props.mini || p.id === props.selected || z >= 18) {
+          pin(p);
+          continue;
+        }
+        const pt = m.project([p.lat, p.lon], z);
+        const k = `${Math.floor(pt.x / 56)}|${Math.floor(pt.y / 56)}`;
+        cells.set(k, [...(cells.get(k) ?? []), p]);
+      }
+      for (const ps of cells.values()) (ps.length === 1 ? pin(ps[0]!) : cluster(ps));
+    };
+    draw();
+    m.on('moveend', draw);
+    return () => {
+      m.off('moveend', draw);
+    };
   }, [ready, props.places, props.selected]);
 
   // Ta position
