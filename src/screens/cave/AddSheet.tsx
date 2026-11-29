@@ -35,6 +35,7 @@ export function AddSheet(props: {
   const key = settings.value.openaiKey;
   const [phase, setPhase] = useState<Phase>(props.prefill ? { kind: 'edit', draft: props.prefill.draft, mode: 'manual', labelFile: null } : { kind: 'pick' });
   const abort = useRef<AbortController | null>(null);
+  const [name, setName] = useState('');
   useEffect(() => () => abort.current?.abort(), []);
 
   const onFile = async (input: HTMLInputElement) => {
@@ -141,6 +142,24 @@ export function AddSheet(props: {
               </span>
               <input type="file" accept="image/*" hidden onChange={(e) => void onFile(e.currentTarget)} />
             </label>
+            <form
+              class="opt optsearch"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (name.trim()) void lookup(name.trim());
+              }}
+            >
+              <Icon name="search" />
+              <span>
+                Chercher par le nom<small>ChatGPT remplit la fiche : « Château Musar 2015 », « Chimay bleue »…</small>
+                <span class="addform">
+                  <input class="input" value={name} placeholder="Domaine, cuvée, millésime…" aria-label="Nom à chercher" enterKeyHint="search" onInput={(e) => setName(e.currentTarget.value)} />
+                  <button class="btn primary small" type="submit" disabled={!name.trim()}>
+                    Chercher
+                  </button>
+                </span>
+              </span>
+            </form>
           </>
         ) : (
           <div class="notice">
@@ -161,7 +180,7 @@ export function AddSheet(props: {
           <span>Saisir à la main</span>
         </button>
       </div>
-      <p class="note">Ensuite tu choisis : en cave, dégusté ailleurs, ou envie. Environ 1 centime par étiquette lue.</p>
+      <p class="note">Ensuite tu choisis : en cave, dégusté ailleurs, ou envie. Environ 1 centime par étiquette lue ou nom cherché.</p>
     </Sheet>
   );
 }

@@ -107,7 +107,7 @@ export function buildLabelRequest(model: string, input: LabelInput, recipes: Rec
           { type: 'text', text: `${intro}Voici l'étiquette.` },
           { type: 'image_url', image_url: { url: input.image, detail: 'high' } },
         ]
-      : `${intro}Vin à compléter : ${input.text}`;
+      : `${intro}Boisson à compléter (vin, bière, cidre, spiritueux… ; le nom peut être abrégé, mal orthographié ou contenir des sigles comme NEIPA, DDH, IPA) : ${input.text}`;
   return {
     model,
     ...(withReasoning && model.startsWith('gpt-5') ? { reasoning_effort: 'minimal' } : {}),

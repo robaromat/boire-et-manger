@@ -192,3 +192,7 @@
 .known-row b { font-weight: 600; }
 .known-row.ai { color: var(--accent); }
 .known-row.ai .meta { color: var(--muted); }
+/* « Chercher par le nom » : un champ dans l'option, sans effet de bouton sur toute la carte */
+.opt.optsearch { cursor: default; align-items: flex-start; }
+.opt.optsearch > span { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.opt.optsearch .addform input { min-width: 0; flex: 1; }
