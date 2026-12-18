@@ -6,13 +6,13 @@ import { Sheet, sheetsSettled } from '../../components/Sheet';
 import { showSnack } from '../../components/Snack';
 import { Topbar } from '../../components/Topbar';
 import {
-  NO_FILTER, bottles, cellarPlan, drinkGroups, filterActive, filterChoices, inCellar, matchWine, onlyPlace, passFilter, removeWish, tastings, totalBottles, wineName, vintageLabel,
+  NO_FILTER, asideBottles, bottles, putBack, slotLabel, cellarPlan, drinkGroups, filterActive, filterChoices, inCellar, matchWine, onlyPlace, passFilter, removeWish, tastings, totalBottles, wineName, vintageLabel,
   type WineFilter,
 } from '../../cave/ops';
 import { COLORS, COLOR_LABELS, DRINKS, DRINK_LABELS, drinkOf, isWine, toneOf, type CaveFile, type Wine, type Wish } from '../../cave/types';
 import { caveEngine, mutateCave } from '../../sync/store';
 import { shortDate } from '../recettes/bits';
-import { BottleArt, Dot, Score, Thumb, WineRow, YEAR, recipeTitle } from './bits';
+import { BottleArt, Dot, Score, Thumb, WineArt, WineRow, YEAR, recipeTitle } from './bits';
 
 // Accueil de la cave (maquette validée le 20/11/2026) : À boire (par défaut), Ma cave (plan ou liste), Dégustés, Envies.
 
@@ -41,6 +41,7 @@ export function Home(props: {
   onImport: () => void;
   onBought: (w: Wish) => void;
   onReports: () => void;
+  onDrinkAside: (wineId: string, asideId: string) => void;
 }) {
   const { data, openId, onOpen } = props;
   const e = caveEngine.value;
@@ -324,6 +325,7 @@ export function Home(props: {
         )}
       </Topbar>
       <div class="rec-scroll">
+        {data && <AsideBlock data={data} openId={openId} onOpen={onOpen} onDrink={props.onDrinkAside} />}
         <div class="seg" role="group" aria-label="Vue">
           {VIEWS.map(([k, n]) => (
             <button key={k} aria-pressed={view.value === k} onClick={() => (view.value = k)}>
@@ -386,6 +388,53 @@ export function Home(props: {
         </Sheet>
       )}
     </div>
+  );
+}
+
+/** « À déguster » : les bouteilles mises de côté (frigo, dîner), en tête de la cave jusqu'à ce qu'on les note ou les remette. */
+function AsideBlock({ data, openId, onOpen, onDrink }: { data: CaveFile; openId?: string; onOpen: (id: string) => void; onDrink: (wineId: string, asideId: string) => void }) {
+  const xs = asideBottles(data);
+  if (!xs.length) return null;
+  return (
+    <section class="aside-block" aria-label="À déguster">
+      <div class="sec-h">
+        <h2>
+          <Icon name="bookmark" />À déguster
+        </h2>
+        <span>
+          {xs.length} bouteille{xs.length > 1 ? 's' : ''} de côté
+        </span>
+      </div>
+      {xs.map(({ wine: w, aside: a }) => (
+        <div class="wrow" key={a.id} aria-current={w.id === openId ? 'true' : undefined}>
+          <button class="aside-open" onClick={() => onOpen(w.id)} aria-label={`Ouvrir ${wineName(w)}`}>
+            <WineArt w={w} />
+            <span class="t">
+              <b>{wineName(w)}</b>
+              <span class="meta">
+                {vintageLabel(w)} · de côté depuis le {shortDate(a.date)}
+              </span>
+            </span>
+          </button>
+          <span class="side" style="grid-auto-flow:column;align-items:center">
+            <button class="btn small primary" onClick={() => onDrink(w.id, a.id)}>
+              Bue
+            </button>
+            <button
+              class="btn small ghost"
+              aria-label={`Remettre ${wineName(w)} en cave (${slotLabel(a.from)})`}
+              onClick={() => {
+                const before = data;
+                mutateCave((d) => putBack(d, w.id, a.id));
+                showSnack(`Remise en cave : ${slotLabel(a.from)}`, () => mutateCave(() => before));
+              }}
+            >
+              Remettre
+            </button>
+          </span>
+        </div>
+      ))}
+    </section>
   );
 }
 

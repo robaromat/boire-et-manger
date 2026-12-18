@@ -6,7 +6,7 @@ import { draftFromLabel, type LabelRead } from './label';
 import { inCellar as inCellarOf, vintageLabel as vintageOf, wineName as nameOf } from './ops';
 import { mergeCave } from './merge';
 import {
-  addStock, addWine, bottles, knownWines, cellarPlan, setStock, placeOptions, setPlaces, shelfOptions, renamePlace, bottlesIn, passFilter, filterChoices, onlyPlace, NO_FILTER, drinkGroups, emptyWineDraft, findSame, matchWine, removeExit, takeBottle, tastings, wineName,
+  addStock, addWine, asideBottles, bottles, putBack, setAside, takeAside, knownWines, cellarPlan, setStock, placeOptions, setPlaces, shelfOptions, renamePlace, bottlesIn, passFilter, filterChoices, onlyPlace, NO_FILTER, drinkGroups, emptyWineDraft, findSame, matchWine, removeExit, takeBottle, tastings, wineName,
   type WineDraft,
 } from './ops';
 import { DEFAULT_PLACES, emptyCaveFile, parseCaveFile, type CaveFile } from './types';
@@ -558,5 +558,67 @@ describe('cave : autres boissons', () => {
     expect(d.drink).toBe('biere');
     expect([d.from, d.to]).toEqual([null, null]);
     expect(draftFromLabel(read, []).drink).toBeUndefined();
+  });
+});
+
+describe('cave : à déguster', () => {
+  const w = (d: CaveFile, id: string) => d.wines.find((x) => x.id === id)!;
+
+  it('mettre de côté sort la bouteille de sa clayette sans la retirer de la cave', () => {
+    const { d, chinon } = cave();
+    const r = setAside(d, chinon, { place: 'Cave', shelf: 'B2' });
+    const x = w(r.data, chinon);
+    expect(x.stock).toEqual([{ place: 'Cave', shelf: 'B2', n: 3 }]);
+    expect(bottles(x)).toBe(4);
+    expect(cellarPlan([x])[0]!.n).toBe(3);
+    expect(asideBottles(r.data).map((a) => a.aside.id)).toEqual([r.asideId]);
+    expect(x.history).toHaveLength(0);
+  });
+
+  it('remettre en cave la replace dans sa clayette', () => {
+    const { d, crozes } = cave();
+    const r = setAside(d, crozes, { place: 'Armoire cuisine', shelf: '1' });
+    expect(w(r.data, crozes).stock).toEqual([{ place: 'Cave', shelf: 'B1', n: 2 }]);
+    const back = w(putBack(r.data, crozes, r.asideId), crozes);
+    expect(back.aside).toBeUndefined();
+    expect(back.stock).toContainEqual({ place: 'Armoire cuisine', shelf: '1', n: 1 });
+    expect(bottles(back)).toBe(3);
+  });
+
+  it('la noter bue crée une dégustation sans retoucher les clayettes', () => {
+    const { d, chinon } = cave();
+    const r = setAside(d, chinon, { place: 'Cave', shelf: 'B2' });
+    const t = takeAside(r.data, chinon, r.asideId, exit);
+    const x = w(t.data, chinon);
+    expect(x.aside).toBeUndefined();
+    expect(x.stock).toEqual([{ place: 'Cave', shelf: 'B2', n: 3 }]);
+    expect(bottles(x)).toBe(3);
+    expect(x.history[0]).toMatchObject({ id: t.exitId, reason: 'bue', from: { place: 'Cave', shelf: 'B2' } });
+    expect(tastings(t.data)).toHaveLength(1);
+  });
+
+  it('une bouteille de côté reste dans « À boire », même sans autre bouteille en clayette', () => {
+    let d = emptyCaveFile();
+    const a = addWine(d, draft({ domaine: 'Seule', from: 2020, to: 2030 }), [{ place: 'Sens', shelf: '1', n: 1 }]);
+    d = setAside(a.data, a.id, { place: 'Sens', shelf: '1' }).data;
+    expect(w(d, a.id).stock).toEqual([]);
+    expect(inCellarOf(d)).toHaveLength(1);
+  });
+
+  it('se relit et se fusionne entre deux téléphones', () => {
+    const { d: base, chinon } = cave();
+    const a = setAside(base, chinon, { place: 'Cave', shelf: 'B2' }).data;
+    const b = setAside(base, chinon, { place: 'Cave', shelf: 'B2' }).data;
+    const m = w(mergeCave(base, a, b), chinon);
+    expect(m.aside).toHaveLength(2);
+    expect(m.stock).toEqual([{ place: 'Cave', shelf: 'B2', n: 2 }]);
+    expect(bottles(m)).toBe(4);
+    const parsed = parseCaveFile(JSON.parse(JSON.stringify(mergeCave(base, a, b))))!;
+    expect(w(parsed, chinon).aside).toEqual(m.aside);
+    // Remise en cave d'un côté, l'autre ne change rien : elle disparaît des bouteilles de côté.
+    const merged = mergeCave(base, a, b);
+    const aid = m.aside![0]!.id;
+    const c = putBack(merged, chinon, aid);
+    expect(w(mergeCave(merged, c, merged), chinon).aside?.map((x) => x.id)).toEqual([m.aside![1]!.id]);
   });
 });

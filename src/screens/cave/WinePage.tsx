@@ -10,7 +10,7 @@ import { settings } from '../../settings/settings';
 import { draftFromLabel, readLabel } from '../../cave/label';
 import { wineAdvice } from '../../cave/advice';
 import {
-  addWish, avgRating, bottles, deleteWine, placeOptions, shelfOptions, removeExit, setStock, slotLabel, takeBottle, todayIso, updateExit, updateWine,
+  addWish, avgRating, bottles, putBack, setAside, shelved, takeAside, deleteWine, placeOptions, shelfOptions, removeExit, setStock, slotLabel, takeBottle, todayIso, updateExit, updateWine,
   vintageLabel, windowState, wineName, type WineDraft,
 } from '../../cave/ops';
 import { COLOR_LABELS, DRINK_LABELS, REASON_LABELS, WINE_LABEL_NAMES, drinkOf, isTasting, isWine, toneOf, type Exit, type Reason, type Slot, type Wine } from '../../cave/types';
@@ -24,11 +24,11 @@ import { WineEditor } from './WineEditor';
 // Fiche d'un vin (maquette validée) : étiquette, stock et « Sortir », fenêtre de dégustation, emplacements, le vin,
 // accords, historique (dégustations et autres sorties).
 
-export type StartSheet = { k: 'drank'; reason: Reason } | null;
+export type StartSheet = { k: 'drank'; reason: Reason; asideId?: string } | null;
 
 type SheetKind =
   | { k: 'exit' }
-  | { k: 'drank'; exitId?: string; reason: Reason }
+  | { k: 'drank'; exitId?: string; reason: Reason; asideId?: string }
   | { k: 'detail'; exitId: string; reason: Reason }
   | { k: 'stock' }
   | { k: 'window' }
@@ -174,20 +174,25 @@ export function WinePage({ w, onBack, start }: { w: Wine; onBack: () => void; st
               <b>
                 bouteille{n > 1 ? 's' : ''} en cave
               </b>
-              <div class="meta">{whereText(w) || 'plus aucune'}</div>
+              <div class="meta">
+                {[whereText(w), w.aside?.length ? `${w.aside.length} de côté` : ''].filter(Boolean).join(' · ') || 'plus aucune'}
+              </div>
             </span>
-            {n > 0 ? (
+            {shelved(w) > 0 ? (
               <button class="btn primary" onClick={() => setSheet({ k: 'exit' })}>
                 <Icon name="glass" />
                 Sortir
               </button>
-            ) : (
+            ) : n > 0 ? null : (
               <button class="btn" onClick={() => setSheet({ k: 'stock' })}>
                 <Icon name="plus" />
                 Ranger
               </button>
             )}
           </div>
+          {(w.aside ?? []).map((a) => (
+            <AsideRow key={a.id} w={w} id={a.id} date={a.date} from={a.from} onDrank={() => setSheet({ k: 'drank', reason: 'bue', asideId: a.id })} />
+          ))}
 
           <section class="block">
             <h2>
@@ -349,7 +354,7 @@ export function WinePage({ w, onBack, start }: { w: Wine; onBack: () => void; st
       </div>
 
       {sheet?.k === 'exit' && <ExitSheet w={w} onClose={close} onNext={setSheet} />}
-      {sheet?.k === 'drank' && <DrankSheet w={w} exitId={sheet.exitId} reason={sheet.reason} onClose={close} />}
+      {sheet?.k === 'drank' && <DrankSheet w={w} exitId={sheet.exitId} asideId={sheet.asideId} reason={sheet.reason} onClose={close} />}
       {sheet?.k === 'detail' && <DetailSheet w={w} exitId={sheet.exitId} reason={sheet.reason} onClose={close} />}
       {sheet?.k === 'stock' && <StockSheet w={w} onClose={close} />}
       {sheet?.k === 'window' && <WindowSheet w={w} onClose={close} />}
@@ -493,6 +498,35 @@ function HistoryEntry({ w, x, onEdit, onPhoto }: { w: Wine; x: Exit; onEdit: () 
   );
 }
 
+/** Bouteille mise de côté, sur la fiche : la noter (« Je l'ai bue ») ou la remettre dans sa clayette. */
+export function AsideRow({ w, id, date, from, onDrank }: { w: Wine; id: string; date: string; from: { place: string; shelf: string }; onDrank: () => void }) {
+  const back = () => {
+    const before = caveEngine.value?.data.value;
+    mutateCave((d) => putBack(d, w.id, id));
+    showSnack(`Remise en cave : ${slotLabel(from)}`, before ? () => mutateCave(() => before) : undefined);
+  };
+  return (
+    <div class="stock aside">
+      <Icon name="bookmark" />
+      <span class="t">
+        <b>À déguster</b>
+        <div class="meta">
+          De côté depuis le {shortDate(date)} · vient de {slotLabel(from)}
+        </div>
+      </span>
+      <span class="acts">
+        <button class="btn primary small" onClick={onDrank}>
+          <Icon name="glass" />
+          Bue
+        </button>
+        <button class="btn ghost small" onClick={back}>
+          Remettre
+        </button>
+      </span>
+    </div>
+  );
+}
+
 function ExitSheet({ w, onClose, onNext }: { w: Wine; onClose: () => void; onNext: (s: SheetKind) => void }) {
   const spots = w.stock.filter((s) => s.n > 0);
   const [sp, setSp] = useState(0);
@@ -513,6 +547,18 @@ function ExitSheet({ w, onClose, onNext }: { w: Wine; onClose: () => void; onNex
     if (reason === 'bue' || reason === 'ailleurs') onNext({ k: 'drank', exitId, reason });
     else if (reason === 'offerte' || reason === 'cuisine' || reason === 'defaut') onNext({ k: 'detail', exitId, reason });
     else onClose();
+  };
+  const keep = () => {
+    const s = spots[sp] ?? spots[0];
+    if (!s) return onClose();
+    let aid = '';
+    mutateCave((d) => {
+      const r = setAside(d, w.id, s);
+      aid = r.asideId;
+      return r.data;
+    });
+    onClose();
+    showSnack(`Mise de côté (${slotLabel(s)}) : à déguster`, () => mutateCave((d) => putBack(d, w.id, aid)));
   };
   return (
     <Sheet onClose={onClose} label="Sortir une bouteille">
@@ -537,6 +583,18 @@ function ExitSheet({ w, onClose, onNext }: { w: Wine; onClose: () => void; onNex
           </div>
         </div>
       )}
+      <div class="field">
+        <label>Pas encore bue</label>
+        <div class="opts tight">
+          <button class="opt" onClick={keep}>
+            <Icon name="bookmark" />
+            <span>
+              À déguster bientôt
+              <small>Mise au frigo ou de côté pour un dîner : tu la notes au retour dans la cave</small>
+            </span>
+          </button>
+        </div>
+      </div>
       <div class="field">
         <label>Pourquoi</label>
         <div class="opts tight">
@@ -594,7 +652,7 @@ function DishField({ w, recipe, dish, onChange, label }: { w: Wine; recipe?: str
   );
 }
 
-function DrankSheet({ w, exitId, reason, onClose }: { w: Wine; exitId?: string; reason: Reason; onClose: () => void }) {
+function DrankSheet({ w, exitId, asideId, reason, onClose }: { w: Wine; exitId?: string; asideId?: string; reason: Reason; onClose: () => void }) {
   const x = exitId ? w.history.find((e) => e.id === exitId) : undefined;
   const editing = !!x && (x.rating != null || !!x.comment || !!x.dish || !!x.recipe || !!x.photo);
   const [date, setDate] = useState(x?.date ?? todayIso());
@@ -624,7 +682,7 @@ function DrankSheet({ w, exitId, reason, onClose }: { w: Wine; exitId?: string; 
       let xid = exitId ?? '';
       mutateCave((d) => {
         if (exitId) return updateExit(d, w.id, exitId, patch);
-        const r = takeBottle(d, w.id, { ...baseExit(reason), ...patch });
+        const r = asideId ? takeAside(d, w.id, asideId, { ...baseExit(reason), ...patch }) : takeBottle(d, w.id, { ...baseExit(reason), ...patch });
         xid = r.exitId;
         return r.data;
       });

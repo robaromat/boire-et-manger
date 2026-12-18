@@ -1,5 +1,5 @@
 import { newId } from '../lib/ids';
-import { DEFAULT_PLACES, DRINK_LABELS, drinkOf, isWine, type DrinkKind, WINE_LABEL_NAMES, sortPurchases, type Purchase, isTasting, type CaveFile, type Exit, type PlaceDef, type Slot, type Wine, type WineColor, type Wish } from './types';
+import { DEFAULT_PLACES, DRINK_LABELS, drinkOf, isWine, type DrinkKind, WINE_LABEL_NAMES, sortPurchases, type Purchase, isTasting, type Aside, type CaveFile, type Exit, type PlaceDef, type Slot, type Wine, type WineColor, type Wish } from './types';
 
 // Opérations sur la cave, sans effet de bord (testées dans cave.test.ts).
 
@@ -31,7 +31,10 @@ const now = () => new Date().toISOString();
 
 // ---------- Lecture ----------
 
-export const bottles = (w: Wine) => w.stock.reduce((a, s) => a + s.n, 0);
+/** Bouteilles rangées dans les clayettes. */
+export const shelved = (w: Wine) => w.stock.reduce((a, s) => a + s.n, 0);
+/** Bouteilles à toi : rangées, plus celles mises de côté pour être bues. */
+export const bottles = (w: Wine) => shelved(w) + (w.aside?.length ?? 0);
 export const totalBottles = (d: CaveFile) => d.wines.reduce((a, w) => a + bottles(w), 0);
 /** Vins avec des bouteilles en cave (« Ma cave » ne range que du vin). */
 export const inCellar = (d: CaveFile) => d.wines.filter((w) => bottles(w) > 0 && isWine(w));
@@ -273,7 +276,7 @@ export const setStock = (d: CaveFile, id: string, slots: Slot[]): CaveFile =>
   touch(d, id, (w) => {
     const stock = mergeSlots([], slots);
     // Des bouteilles en plus = une entrée ; en moins = une correction (pas une sortie, rien n'est noté).
-    return withEntry({ ...w, stock }, stock.reduce((a, x) => a + x.n, 0) - bottles(w));
+    return withEntry({ ...w, stock }, stock.reduce((a, x) => a + x.n, 0) - shelved(w));
   });
 
 /**
@@ -299,6 +302,49 @@ export function removeExit(d: CaveFile, id: string, xid: string, restock = false
     const stock = restock && x?.from ? mergeSlots(w.stock, [{ ...x.from, n: 1 }]) : w.stock;
     return { ...w, stock, history: w.history.filter((e) => e.id !== xid) };
   });
+}
+
+// ---------- À déguster ----------
+
+/** Bouteilles mises de côté, la plus ancienne en premier. */
+export function asideBottles(d: CaveFile): { wine: Wine; aside: Aside }[] {
+  return d.wines
+    .flatMap((wine) => (wine.aside ?? []).map((aside) => ({ wine, aside })))
+    .sort((a, b) => a.aside.date.localeCompare(b.aside.date) || a.aside.id.localeCompare(b.aside.id));
+}
+
+/** Met une bouteille de côté pour la déguster bientôt : elle quitte sa clayette `from`. */
+export function setAside(d: CaveFile, id: string, from: { place: string; shelf: string }): { data: CaveFile; asideId: string } {
+  const a: Aside = { id: newId('a'), date: todayIso(), from: { place: from.place.trim(), shelf: from.shelf.trim() } };
+  const data = touch(d, id, (w) => ({
+    ...w,
+    stock: w.stock.map((s) => (sameSlot(s, from) && s.n > 0 ? { ...s, n: s.n - 1 } : s)).filter((s) => s.n > 0),
+    aside: [...(w.aside ?? []), a],
+  }));
+  return { data, asideId: a.id };
+}
+
+const withoutAside = (w: Wine, aid: string): Wine => {
+  const rest = (w.aside ?? []).filter((a) => a.id !== aid);
+  return { ...w, aside: rest.length ? rest : undefined };
+};
+
+/** Remet en cave une bouteille mise de côté, dans sa clayette d'origine. */
+export function putBack(d: CaveFile, id: string, aid: string): CaveFile {
+  return touch(d, id, (w) => {
+    const a = w.aside?.find((x) => x.id === aid);
+    return a ? { ...withoutAside(w, aid), stock: mergeSlots(w.stock, [{ ...a.from, n: 1 }]) } : w;
+  });
+}
+
+/** Sort une bouteille mise de côté (bue, offerte…) : la ligne d'historique garde sa clayette d'origine. */
+export function takeAside(d: CaveFile, id: string, aid: string, exit: Omit<Exit, 'id' | 'from'>): { data: CaveFile; exitId: string } {
+  const w = d.wines.find((x) => x.id === id);
+  const a = w?.aside?.find((x) => x.id === aid);
+  if (!a) return takeBottle(d, id, exit);
+  const x: Exit = { ...exit, id: newId('x'), from: a.from };
+  const data = touch(d, id, (cur) => ({ ...withoutAside(cur, aid), history: sortHistory([x, ...cur.history]) }));
+  return { data, exitId: x.id };
 }
 
 export const sortHistory = (h: Exit[]) => [...h].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
