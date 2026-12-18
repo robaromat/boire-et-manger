@@ -380,6 +380,9 @@ describe('cave : rapports', () => {
     expect(top(d.wines, 'grapes')[0]).toEqual({ label: 'Merlot', n: 3 });
     expect(top(d.wines, 'place')).toEqual([{ label: 'Sens', n: 8 }, { label: 'Bozel', n: 2 }]);
     expect(top(d.wines, 'region', 1)).toEqual([{ label: 'Autres', n: 6 }]);
+    // Une bouteille de côté (« À déguster ») reste comptée dans sa cave d'origine.
+    const b = d.wines.find((w) => w.domaine === 'B')!;
+    expect(top(setAside(d, b.id, { place: 'Bozel', shelf: '' }).data.wines, 'place')).toEqual([{ label: 'Sens', n: 8 }, { label: 'Bozel', n: 2 }]);
     const a = d.wines.find((w) => w.domaine === 'A')!;
     let e = takeBottle(d, a.id, { ...exit, date: '2024-05-01', from: { place: 'Sens', shelf: '1' } }).data;
     e = takeBottle(e, a.id, { ...exit, date: '2026-01-01', reason: 'offerte', from: { place: 'Sens', shelf: '1' } }).data;
