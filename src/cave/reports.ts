@@ -54,7 +54,11 @@ export function top(wines: Wine[], key: TopKey, limit = 8): Bar[] {
     m.set(k, cur);
   };
   for (const w of wines) {
-    if (key === 'place') for (const s of w.stock) add(s.place, s.n);
+    if (key === 'place') {
+      for (const s of w.stock) add(s.place, s.n);
+      // Bouteilles de côté (« À déguster ») : toujours à toi, comptées dans la cave d'où elles sortent.
+      for (const x of w.aside ?? []) add(x.from.place, 1);
+    }
     // Cépages : le principal (le premier cité).
     else if (key === 'grapes') add(w.grapes.split(',')[0] ?? '', bottles(w));
     else add(w[key], bottles(w));
