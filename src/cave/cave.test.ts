@@ -622,3 +622,19 @@ describe('cave : à déguster', () => {
     expect(w(mergeCave(merged, c, merged), chinon).aside?.map((x) => x.id)).toEqual([m.aside![1]!.id]);
   });
 });
+
+describe('cave : bouteilles d’une cave filtrée', () => {
+  it('ne compte que les bouteilles rangées dans la cave choisie, pas tout le stock du vin', () => {
+    let d = emptyCaveFile();
+    const a = addWine(d, draft({ domaine: 'Partida Creus', from: 2020, to: 2030 }), [
+      { place: 'Sens', shelf: '2', n: 8 },
+      { place: 'En attente', shelf: '', n: 1 },
+    ]);
+    d = setAside(a.data, a.id, { place: 'Sens', shelf: '2' }).data;
+    const only = onlyPlace(inCellarOf(d).filter((w) => passFilter(w, { ...NO_FILTER, place: 'En attente' })), 'En attente');
+    expect(only.reduce((n, w) => n + bottles(w), 0)).toBe(1);
+    expect(drinkGroups(only, 2026).ready[0]!.wines.map(bottles)).toEqual([1]);
+    // Sans filtre : tout le stock, bouteille de côté comprise.
+    expect(bottles(d.wines[0]!)).toBe(9);
+  });
+});

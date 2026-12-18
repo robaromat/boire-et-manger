@@ -393,8 +393,9 @@ export function passFilter(w: Wine, f: WineFilter, from?: { place: string } | nu
 }
 
 /** Ne garde que les bouteilles de la cave filtrée (plan et comptes). */
+/** Les bouteilles de côté (« À déguster ») ne sont plus dans une cave : elles ne comptent pas pour la cave filtrée. */
 export const onlyPlace = (wines: Wine[], place: string): Wine[] =>
-  place ? wines.map((w) => ({ ...w, stock: w.stock.filter((s) => same(s.place, place)) })).filter((w) => w.stock.some((s) => s.n > 0)) : wines;
+  place ? wines.map((w) => ({ ...w, stock: w.stock.filter((s) => same(s.place, place)), aside: undefined })).filter((w) => w.stock.some((s) => s.n > 0)) : wines;
 
 /** Choix proposés par les filtres, avec le nombre de bouteilles, du plus fourni au moins fourni. */
 export function filterChoices(wines: Wine[]): { regions: [string, number][]; appellations: [string, number][]; places: [string, number][] } {

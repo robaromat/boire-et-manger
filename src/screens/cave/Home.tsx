@@ -63,7 +63,8 @@ export function Home(props: {
     );
   } else {
     const f = filter.value;
-    const list = inCellar(data).filter((w) => matchWine(w, q) && passFilter(w, f));
+    // Cave filtrée : seulement les bouteilles rangées là (nombres et emplacements des lignes, totaux des groupes).
+    const list = onlyPlace(inCellar(data).filter((w) => matchWine(w, q) && passFilter(w, f)), f.place);
     const imported = data.wines.some((w) => w.ctId);
     const banner = !imported && (
       <button class="banner" onClick={props.onImport}>
@@ -474,7 +475,7 @@ function FilterSheet({ data, onClose }: { data: CaveFile; onClose: () => void })
   const regions = filterChoices(pool('region')).regions;
   const apps = filterChoices(pool('appellation')).appellations;
   const places = filterChoices(inCellar(data).filter((w) => passFilter(w, { ...f, place: '' }))).places;
-  const n = inCellar(data).filter((w) => passFilter(w, f)).reduce((a, w) => a + bottles(w), 0);
+  const n = onlyPlace(inCellar(data).filter((w) => passFilter(w, f)), f.place).reduce((a, w) => a + bottles(w), 0);
   return (
     <Sheet onClose={onClose} label="Filtres">
       <div class="sheet-head">
