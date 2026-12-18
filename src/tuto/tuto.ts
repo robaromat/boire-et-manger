@@ -90,6 +90,13 @@ export const TUTO_STEPS: TutoStep[] = [
     text: "Sur la fiche d'un vin, « Sortir » baisse le stock et demande pourquoi : bue (tu notes la dégustation, avec le plat ou une recette du carnet), offerte, pour la cuisine, bouchonnée, cassée, disparue ou vendue. Tout reste dans l'historique du vin.",
   },
   {
+    id: 'cave.deguster',
+    tab: 'cave',
+    since: '2026-12-18',
+    title: 'À déguster bientôt',
+    text: "Une bouteille mise au frigo ou de côté pour un dîner : « Sortir » puis « À déguster bientôt ». Elle quitte sa clayette et s'épingle en haut de la cave. Au retour, « Bue » pour la noter, ou « Remettre » si elle n'a pas été ouverte.",
+  },
+  {
     id: 'cave.ajout',
     tab: 'cave',
     since: '2026-11-20T16:40',

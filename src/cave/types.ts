@@ -70,6 +70,14 @@ export interface Exit {
   auteur: string;
 }
 
+/** Bouteille mise de côté pour être bue bientôt (frigo, dîner) : sortie de sa clayette, toujours à toi. */
+export interface Aside {
+  id: string; // « a_… »
+  date: string; // AAAA-MM-JJ, jour où elle a été mise de côté
+  /** Sa clayette d'origine, pour « Remettre en cave ». */
+  from: { place: string; shelf: string };
+}
+
 /** Bouteilles entrées en cave (achat, cadeau reçu) : sert à retracer l'évolution de la cave dans les Rapports. */
 export interface Purchase {
   id: string; // « p_… » ou « p:<iPurchase> » (import CellarTracker)
@@ -138,6 +146,8 @@ export interface Wine {
   notes: string;
   label?: PhotoId; // photo de l'étiquette
   stock: Slot[];
+  /** Bouteilles « à déguster », hors des clayettes ; absent = aucune. */
+  aside?: Aside[];
   history: Exit[]; // le plus récent en premier
   /** Entrées en cave, la plus récente en premier ; absent sur les vins créés avant la v1.9. */
   purchases?: Purchase[];
@@ -239,6 +249,13 @@ export function parseCaveFile(raw: unknown): CaveFile | null {
       stock: Array.isArray(w.stock)
         ? w.stock.filter(isObj).map((s) => ({ place: str(s.place), shelf: str(s.shelf), n: Math.max(0, Math.round(num(s.n) ?? 0)) }))
         : [],
+      ...(Array.isArray(w.aside) && w.aside.some(isObj)
+        ? {
+            aside: w.aside
+              .filter((a): a is Record<string, unknown> => isObj(a) && typeof a.id === 'string')
+              .map((a) => ({ id: a.id as string, date: str(a.date) || '1970-01-01', from: { place: str(isObj(a.from) ? a.from.place : ''), shelf: str(isObj(a.from) ? a.from.shelf : '') } })),
+          }
+        : { aside: undefined }),
       history: Array.isArray(w.history) ? w.history.filter(isObj).map((x) => parseExit(x, stars)).filter((e): e is Exit => !!e) : [],
       ...(Array.isArray(w.purchases)
         ? { purchases: sortPurchases(w.purchases.filter(isObj).map(parsePurchase).filter((e): e is Purchase => !!e)) }

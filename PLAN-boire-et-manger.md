@@ -109,5 +109,11 @@ chaque carnet.
   réglées dans les Réglages (rangées dans cave.json : Sens 0–5, Bozel, En attente par défaut), listes déroulantes à la
   saisie, dans « Emplacements » et à l'import CellarTracker ; renommer une cave y déplace ses bouteilles.
 
+### Ajout du 18/12/2026 (v1.14.0)
+- Cave, « À déguster » : « Sortir » puis « À déguster bientôt » met une bouteille de côté (frigo, dîner). Elle quitte
+  sa clayette (plus sur le plan) mais reste comptée dans la cave, et s'épingle en tête de l'onglet Cave. « Bue » ouvre
+  la note de dégustation (la sortie garde la clayette d'origine) ; « Remettre » la range où elle était.
+  Champ `aside` des vins dans cave.json, fusionné bouteille par bouteille entre téléphones.
+
 ### Plus tard (hors v1)
 Planning des repas, recherche globale, minuteurs, deuxième utilisateur, import Mapstr.

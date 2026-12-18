@@ -1,6 +1,6 @@
 import { mergeEntities } from '../sync/merge';
 import { sameSlot, sortHistory } from './ops';
-import { sortPurchases, type CaveFile, type Exit, type Purchase, type Slot, type Wine, type Wish } from './types';
+import { sortPurchases, type Aside, type CaveFile, type Exit, type Purchase, type Slot, type Wine, type Wish } from './types';
 
 // Fusion « à trois » de cave.json (même principe que Courses et Recettes, voir sync/merge.ts) :
 // vin par vin ; si les deux appareils ont modifié le même vin, le plus récent gagne pour ses champs,
@@ -25,6 +25,9 @@ function mergeWine(l: Wine, r: Wine, b: Wine | undefined): Wine {
   const win = l.updatedAt >= r.updatedAt ? l : r;
   const history = mergeEntities<Exit>(byId(b?.history), byId(l.history), byId(r.history), (x) => x);
   const merged: Wine = { ...win, stock: mergeStock(l.stock, r.stock, b?.stock), history: sortHistory([...history.values()]) };
+  // Bouteilles de côté : une à une, comme l'historique.
+  const aside = [...mergeEntities<Aside>(byId(b?.aside), byId(l.aside), byId(r.aside), (x) => x).values()].sort((x, y) => x.date.localeCompare(y.date) || x.id.localeCompare(y.id));
+  merged.aside = aside.length ? aside : undefined;
   if (!l.purchases && !r.purchases) return merged;
   const purchases = mergeEntities<Purchase>(byId(b?.purchases), byId(l.purchases), byId(r.purchases), (x) => x);
   return { ...merged, purchases: sortPurchases([...purchases.values()]) };

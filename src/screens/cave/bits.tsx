@@ -65,7 +65,7 @@ export function WineRow({ w, current, onOpen, sub, count }: { w: Wine; current?:
           {w.labels?.includes('biodynamie') ? ' · biodynamie' : w.labels?.includes('bio') ? ' · bio' : ''}
           {w.labels?.includes('sans-sulfites') ? ' · sans sulfites' : ''}
         </span>
-        <span class="meta">{sub ?? (whereText(w) || 'plus en cave')}</span>
+        <span class="meta">{sub ?? ([whereText(w), w.aside?.length ? 'à déguster' : ''].filter(Boolean).join(' · ') || 'plus en cave')}</span>
       </span>
       <span class="side">
         {n > 0 && <span class="n">×{n}</span>}

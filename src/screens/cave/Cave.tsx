@@ -92,7 +92,12 @@ export function Cave({ openId }: { openId?: string }) {
 
   return (
     <div class="rec cave" data-open={wine || reports ? '' : undefined}>
-      <Home data={data} openId={wine?.id} onOpen={open} onAdd={() => setAdd({ kind: view.value === 'bus' ? 'ailleurs' : view.value === 'envies' ? 'envie' : undefined })} onImport={() => setImporting(true)} onBought={bought} onReports={() => open('rapports')} />
+      <Home data={data} openId={wine?.id} onOpen={open} onAdd={() => setAdd({ kind: view.value === 'bus' ? 'ailleurs' : view.value === 'envies' ? 'envie' : undefined })} onImport={() => setImporting(true)} onBought={bought} onReports={() => open('rapports')}
+        onDrinkAside={(id, asideId) => {
+          setStart({ id, sheet: { k: 'drank', reason: 'bue', asideId } });
+          open(id);
+        }}
+      />
       <div class="rec-page">
         {reports && data ? (
           <Reports data={data} onBack={close} />
