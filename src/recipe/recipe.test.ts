@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RecipeError, buildRequest, readRecipe, type Recipe } from './read';
+import { RecipeError, buildRequest, linkIngredients, readRecipe, type Recipe } from './read';
 import { linesToEntries, reviewLines, scaleAmount } from './review';
 import { data, hist, item, list } from '../sync/fixtures';
 
@@ -64,6 +64,17 @@ describe('lecture par OpenAI', () => {
   ])('erreur HTTP %i → %s', async (status, body, kind) => {
     const { f } = fakeOpenAI({ models: ['gpt-4o-mini'], reply: () => json(status, body) });
     await expect(readRecipe(`sk-test-${status}`, 'x', { fetch: f })).rejects.toMatchObject({ kind });
+  });
+
+  it('relie les étapes aux ingrédients par leur nom', async () => {
+    const steps = ['Verser [lait de coco] de lait de coco.', 'Ajouter [Curcuma] et {2} oignons.'];
+    const { f } = fakeOpenAI({ reply: ok({ ...RECIPE, steps }) });
+    expect((await readRecipe('sk-test-steps', 'x', { fetch: f })).steps).toEqual(['Verser {1} de lait de coco.', 'Ajouter Curcuma et  oignons.']);
+  });
+
+  it('nom sans sa parenthèse : relié seulement s’il n’y a pas de doute', () => {
+    const ings = [{ name: 'Farine (brownie)' }, { name: 'Farine (cookie)' }, { name: 'Citron (jus)' }];
+    expect(linkIngredients('[Citron], [Farine], [Farine (cookie)]', ings)).toBe('{2}, Farine, {1}');
   });
 
   it('image sans recette → message clair', async () => {
