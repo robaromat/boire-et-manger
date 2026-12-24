@@ -57,6 +57,10 @@ describe('étapes et quantités', () => {
     expect(stepText(chou, chou.steps[2]!, 4)).toBe('Arroser de 2 c. à s. d’huile d’olive et ajouter 4 gousses d’ail.');
     expect(stepText(chou, chou.steps[3]!, 4)).toBe('Verser 1,5 c. à s. de vinaigre.');
   });
+  it('garde l’unité « g » devant un nom qui commence par g', () => {
+    const g = { ...r, ingredients: [ing('Gruyère râpé', 220, 'g')], steps: ['Parsemer de {0}.'] } as Recipe;
+    expect(stepText(g, g.steps[0]!, 4)).toBe('Parsemer de 220 g de gruyère râpé.');
+  });
   it('passe par « [Ingrédient] » dans le formulaire', () => {
     const text = stepsToEditor(r);
     expect(text).toBe('Émincer [Oignons] oignons.\nVerser [Lait de coco] de lait de coco et [Pois chiches cuits] de pois chiches.');

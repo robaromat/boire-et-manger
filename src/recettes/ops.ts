@@ -99,7 +99,9 @@ export function withName(qty: string, ing: RecipeIngredient, parts: QtyPart[], a
   if (!words.length || words.some((w) => next.includes(w.slice(0, 4)))) return qty;
   const unit = parts.length === 1 ? (parts[0]!.u ?? '') : 'x';
   // « 2 pommes », « 4 gousses d'ail » : le nombre suffit devant le nom.
-  if (!unit || /^unit/.test(normalizeName(unit)) || normalizeName(name).startsWith(normalizeName(unit).slice(0, 4))) {
+  // Pas pour « g » ou « ml » : « 220 g de gruyère » deviendrait « 220 gruyère ».
+  const u = normalizeName(unit);
+  if (!unit || /^unit/.test(u) || (u.length > 2 && normalizeName(name).startsWith(u.slice(0, 4)))) {
     return parts.length === 1 && parts[0]!.n != null ? `${parts[0]!.n.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ${name}` : `${qty} ${name}`;
   }
   return `${qty} ${/^[aeiouyhâàéèêëîïôœû]/i.test(name) ? 'd’' : 'de '}${name}`;

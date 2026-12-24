@@ -1,6 +1,8 @@
 // Lecture d'une recette en photo par l'API OpenAI (Chat Completions, vision + réponse JSON imposée).
 // Appel direct depuis le téléphone avec la clé des Réglages : l'image ne passe par aucun autre serveur.
 
+import { normalizeName } from '../model/qty';
+
 const API = 'https://api.openai.com/v1';
 
 /** Modèles essayés dans l'ordre : le premier disponible sur le compte est utilisé. */
@@ -47,9 +49,10 @@ Ignore l'eau du robinet. Si un ingrédient apparaît plusieurs fois, additionne.
 - category : une seule parmi « Apéro », « Entrée », « Plat », « Dessert », « Boisson », « Bases & sauces », « Petit-déj & goûter ».
 - tags : 0 à 3 mots-clés courts en minuscules, seulement s'ils sont évidents (« végé », « rapide », « sans gluten »…).
 - steps : les étapes, fidèles à la recette, une phrase ou deux chacune, sans numéro. Quand une étape cite la quantité d'un
-  ingrédient de la liste, remplace seulement cette quantité et son unité par {n}, où n est la position de l'ingrédient
-  dans ingredients en partant de 0 (« Verser 400 ml de lait de coco » → « Verser {1} de lait de coco »). Garde les durées
-  et températures telles quelles. Tableau vide si la recette ne donne pas d'étapes.
+  ingrédient de la liste, remplace seulement cette quantité et son unité par le nom de cet ingrédient entre crochets,
+  recopié exactement depuis ingredients (« Verser 400 ml de lait de coco » → « Verser [Lait de coco] de lait de coco »).
+  Si l'étape n'utilise qu'une partie de la quantité totale (« 1 gousse d'ail » sur 2), garde le texte tel quel, sans crochets.
+  Garde les durées et températures telles quelles. Tableau vide si la recette ne donne pas d'étapes.
 - source : le titre du livre, du magazine, du site ou du compte visible sur l'image ou la page, sinon null.
 Si l'image n'est pas une recette, renvoie une liste d'ingrédients vide.`;
 
@@ -166,6 +169,24 @@ export async function askJson<T>(
   return JSON.parse(msg.content) as T;
 }
 
+/**
+ * « [Lait de coco] » → « {1} ». ChatGPT cite les ingrédients par leur nom : quand il devait compter leur position,
+ * il se trompait souvent d'un rang et l'étape affichait la quantité d'un autre ingrédient.
+ * Nom introuvable : on garde le nom, sans quantité, plutôt que d'en deviner une fausse.
+ */
+export function linkIngredients(step: string, ingredients: { name: string }[]): string {
+  const bare = (s: string) => normalizeName(s.replace(/\([^)]*\)/g, ' '));
+  return step.replace(/\{\d+\}/g, '').replace(/\[([^\]]+)\]/g, (_, name: string) => {
+    let k = ingredients.findIndex((i) => normalizeName(i.name) === normalizeName(name));
+    if (k < 0) {
+      // « [Citron] » pour « Citron (jus) » : accepté seulement si un seul ingrédient correspond.
+      const same = ingredients.flatMap((i, j) => (bare(i.name) === bare(name) ? [j] : []));
+      if (same.length === 1) k = same[0]!;
+    }
+    return k < 0 ? name : `{${k}}`;
+  });
+}
+
 export function normalizeRecipe(r: Recipe): Recipe {
   const ingredients = (r.ingredients ?? [])
     .map((i) => ({
@@ -176,12 +197,10 @@ export function normalizeRecipe(r: Recipe): Recipe {
     .filter((i) => i.name);
   if (!ingredients.length) throw new RecipeError('empty', 'Aucun ingrédient trouvé sur cette image. Essaie une photo plus nette, bien cadrée sur la liste des ingrédients.');
   const servings = typeof r.servings === 'number' && r.servings > 0 ? Math.round(r.servings) : null;
-  const n = ingredients.length;
   const steps = (r.steps ?? [])
     .map((x) => String(x).trim())
     .filter(Boolean)
-    // Référence à un ingrédient qui n'existe pas : on retire les accolades plutôt que d'afficher « {12} ».
-    .map((x) => x.replace(/\{(\d+)\}/g, (m, k) => (Number(k) < n ? m : '')));
+    .map((x) => linkIngredients(x, ingredients));
   return {
     title: r.title?.trim() || 'Recette',
     servings,
