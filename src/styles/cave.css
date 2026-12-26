@@ -206,3 +206,18 @@
 .stock.aside { margin-top: 8px; border-style: dashed; border-color: var(--accent); }
 .stock.aside > .i { width: 22px; height: 22px; color: var(--accent); flex: none; }
 .stock.aside .acts { display: flex; gap: 6px; flex: none; }
+
+/* Que boire avec… ? */
+.pair-cta { display: flex; margin: 2px 16px 12px; width: calc(100% - 32px); }
+.pair-form, .pair-res, .pair-res section { display: grid; gap: 14px; }
+.pair-res section { gap: 8px; }
+.pair-res p { margin: 0; line-height: 1.45; }
+.pair-res h3 { margin: 0; font-size: 17px; }
+.pair-item { display: grid; gap: 8px; justify-items: start; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
+.pair-item .aside-open { width: 100%; }
+.pair-item .bottle { width: 42px; height: 54px; flex: none; display: grid; place-items: end center; }
+.pair-item .t { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.pair-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.pair-kind { display: flex; align-items: center; gap: 8px; }
+.pair-item .choice button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; background: var(--card); }
+.pair-item .choice button:disabled { opacity: .7; }

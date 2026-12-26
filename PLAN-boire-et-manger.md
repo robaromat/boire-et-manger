@@ -115,5 +115,11 @@ chaque carnet.
   la note de dégustation (la sortie garde la clayette d'origine) ; « Remettre » la range où elle était.
   Champ `aside` des vins dans cave.json, fusionné bouteille par bouteille entre téléphones.
 
+### Ajout du 26/12/2026 (v1.15.0)
+- « Que boire avec… ? » (Cave et fiche recette) : un plat ou une recette du carnet → ChatGPT définit l'accord idéal
+  (couleur et appellations, ou autre boisson), puis juge les vins en stock. L'app écarte les accords moyens et les vins
+  mal désignés (numéro et nom qui ne correspondent pas), et montre 3 bouteilles au plus, à boire bientôt d'abord.
+  Filtre par cave, retenu sur l'appareil. « Mettre de côté » et ajout aux envies depuis la réponse.
+
 ### Plus tard (hors v1)
 Planning des repas, recherche globale, minuteurs, deuxième utilisateur, import Mapstr.

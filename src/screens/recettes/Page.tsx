@@ -18,6 +18,8 @@ import { Cover, SeasonChips, Stars, fmtNote, shortDate, todayIso } from './bits'
 import { CookMode } from './CookMode';
 import { Editor } from './Editor';
 import { snackWithSouvenir } from '../../souvenirs/pending';
+import { navigate } from '../../router';
+import { PairSheet } from '../cave/PairSheet';
 import { CheckSheet } from './CheckSheet';
 import { settings } from '../../settings/settings';
 
@@ -34,6 +36,7 @@ type SheetKind =
   | { k: 'edit' }
   | { k: 'viewer'; photo: string }
   | { k: 'check' }
+  | { k: 'pair' }
   | null;
 
 export function Page({ r, onBack, startCourses }: { r: Recipe; onBack: () => void; startCourses?: boolean }) {
@@ -122,6 +125,10 @@ export function Page({ r, onBack, startCourses }: { r: Recipe; onBack: () => voi
               Je l’ai fait
             </button>
           </div>
+          <button class="btn ghost block" onClick={() => setSheet({ k: 'pair' })}>
+            <Icon name="glass" />
+            Que boire avec ?
+          </button>
           <button class="adjust" onClick={() => setSheet({ k: 'adjust' })}>
             <small>
               <span>Mes ajustements</span>
@@ -270,6 +277,7 @@ export function Page({ r, onBack, startCourses }: { r: Recipe; onBack: () => voi
       {sheet?.k === 'courses' && <CoursesSheet r={r} portions={portions} onClose={close} />}
       {sheet?.k === 'cook' && <CookMode r={r} portions={portions} onQuit={() => setSheet({ k: 'done', afterCook: true })} onClose={close} />}
       {sheet?.k === 'viewer' && <Viewer photo={sheet.photo} onClose={close} />}
+      {sheet?.k === 'pair' && <PairSheet recipeId={r.id} onOpen={(id) => navigate({ name: 'tab', tab: 'cave', sub: id })} onClose={close} />}
       {sheet?.k === 'check' && <CheckSheet text={recipeAsText(r, r.servings ?? 0)} onClose={close} onEdit={() => setSheet({ k: 'edit' })} />}
     </>
   );

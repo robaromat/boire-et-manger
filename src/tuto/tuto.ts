@@ -97,6 +97,13 @@ export const TUTO_STEPS: TutoStep[] = [
     text: "Une bouteille mise au frigo ou de côté pour un dîner : « Sortir » puis « À déguster bientôt ». Elle quitte sa clayette et s'épingle en haut de la cave. Au retour, « Bue » pour la noter, ou « Remettre » si elle n'a pas été ouverte.",
   },
   {
+    id: 'cave.accords',
+    tab: 'cave',
+    since: '2026-12-26',
+    title: 'Que boire avec… ?',
+    text: "Écris un plat ou choisis une recette du carnet : ChatGPT propose les bouteilles de ta cave qui vont avec, et l'accord idéal si tu veux en acheter une. Tu peux chercher dans une seule cave : ton choix est retenu. Le bouton est aussi sur chaque fiche recette.",
+  },
+  {
     id: 'cave.ajout',
     tab: 'cave',
     since: '2026-11-20T16:40',

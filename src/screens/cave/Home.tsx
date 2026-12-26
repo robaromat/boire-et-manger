@@ -41,6 +41,7 @@ export function Home(props: {
   onImport: () => void;
   onBought: (w: Wish) => void;
   onReports: () => void;
+  onPair: () => void;
   onDrinkAside: (wineId: string, asideId: string) => void;
 }) {
   const { data, openId, onOpen } = props;
@@ -327,6 +328,12 @@ export function Home(props: {
       </Topbar>
       <div class="rec-scroll">
         {data && <AsideBlock data={data} openId={openId} onOpen={onOpen} onDrink={props.onDrinkAside} />}
+        {data && data.wines.length > 0 && (
+          <button class="btn ghost pair-cta" onClick={props.onPair}>
+            <Icon name="fork" />
+            Que boire avec… ?
+          </button>
+        )}
         <div class="seg" role="group" aria-label="Vue">
           {VIEWS.map(([k, n]) => (
             <button key={k} aria-pressed={view.value === k} onClick={() => (view.value = k)}>

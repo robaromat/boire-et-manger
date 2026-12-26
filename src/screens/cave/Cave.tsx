@@ -12,6 +12,7 @@ import { AddSheet, type AddWineResult } from './AddSheet';
 import { Home, view } from './Home';
 import { ImportSheet } from './ImportSheet';
 import { WinePage, type StartSheet } from './WinePage';
+import { PairSheet } from './PairSheet';
 import { Reports } from './Reports';
 import type { WineKind } from './WineEditor';
 
@@ -24,6 +25,7 @@ export function Cave({ openId }: { openId?: string }) {
   const data = e?.data.value ?? null;
   const [add, setAdd] = useState<AddState | null>(null);
   const [importing, setImporting] = useState(false);
+  const [pairing, setPairing] = useState(false);
   const [start, setStart] = useState<{ id: string; sheet: StartSheet } | null>(null);
   const reports = openId === 'rapports';
   const wine = openId && !reports ? data?.wines.find((w) => w.id === openId) : undefined;
@@ -92,7 +94,7 @@ export function Cave({ openId }: { openId?: string }) {
 
   return (
     <div class="rec cave" data-open={wine || reports ? '' : undefined}>
-      <Home data={data} openId={wine?.id} onOpen={open} onAdd={() => setAdd({ kind: view.value === 'bus' ? 'ailleurs' : view.value === 'envies' ? 'envie' : undefined })} onImport={() => setImporting(true)} onBought={bought} onReports={() => open('rapports')}
+      <Home data={data} openId={wine?.id} onOpen={open} onAdd={() => setAdd({ kind: view.value === 'bus' ? 'ailleurs' : view.value === 'envies' ? 'envie' : undefined })} onImport={() => setImporting(true)} onBought={bought} onReports={() => open('rapports')} onPair={() => setPairing(true)}
         onDrinkAside={(id, asideId) => {
           setStart({ id, sheet: { k: 'drank', reason: 'bue', asideId } });
           open(id);
@@ -114,6 +116,7 @@ export function Cave({ openId }: { openId?: string }) {
       </div>
       {add && data && <AddSheet data={data} prefill={add.prefill} kind={add.kind} onClose={() => setAdd(null)} onSave={(r) => void onSave(r, add.wishId)} />}
       {importing && <ImportSheet onClose={() => setImporting(false)} />}
+      {pairing && <PairSheet onOpen={open} onClose={() => setPairing(false)} />}
       <Snack />
     </div>
   );
