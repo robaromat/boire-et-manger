@@ -1,7 +1,10 @@
 import { normalizeName } from '../model/qty';
 import { askJson } from '../recipe/read';
-import { onlyPlace, vintageLabel, windowLabel, windowState, wineName } from './ops';
-import { COLORS, COLOR_LABELS, DRINKS, DRINK_LABELS, isWine, type DrinkKind, type Tone, type Wine, type WineColor } from './types';
+import { onlyPlace, pairingId, vintageLabel, windowLabel, windowState, wineName } from './ops';
+import {
+  COLORS, COLOR_LABELS, DRINK_LABELS, TONES, isWine,
+  type CaveFile, type PairingBottle, type PairingResult, type SavedPairing, type Tone, type Wine, type WineColor,
+} from './types';
 
 // « Que boire avec… ? » : un plat (ou une recette du carnet) → les bouteilles de la cave qui vont le mieux avec, et
 // l'accord idéal hors cave (type de vin et appellations, ou une autre boisson). ChatGPT définit d'abord l'accord idéal,
@@ -14,25 +17,7 @@ export interface PairingDish {
   detail?: string;
 }
 
-export interface PairingIdeal {
-  tone: Tone;
-  /** Appellations pour un vin, styles pour une autre boisson. */
-  names: string[];
-  why: string;
-}
-export interface PairingBottle {
-  id: string;
-  fit: 'excellent' | 'bon';
-  why: string;
-}
-export interface PairingResult {
-  /** Ce que le plat demande, en une phrase. */
-  summary: string;
-  ideal: PairingIdeal[];
-  bottles: PairingBottle[];
-}
-
-const TONES = [...COLORS, ...DRINKS.filter((d): d is Exclude<DrinkKind, 'vin'> => d !== 'vin')] as Tone[];
+export type { PairingBottle, PairingIdeal, PairingResult, SavedPairing } from './types';
 export const isColor = (t: Tone): t is WineColor => (COLORS as readonly string[]).includes(t);
 export const toneLabel = (t: Tone) => (isColor(t) ? COLOR_LABELS[t] : DRINK_LABELS[t]);
 
@@ -156,7 +141,7 @@ export function normalizePairing(r: Partial<PairingRaw>, wines: Wine[], year: nu
   if (r.is_food === false) return null;
   const s = (x: unknown) => String(x ?? '').trim();
   const ideal = (r.ideal ?? [])
-    .filter((i) => (TONES as string[]).includes(i.kind))
+    .filter((i) => (TONES as readonly string[]).includes(i.kind))
     .map((i) => ({ tone: i.kind as Tone, names: [...new Set((i.names ?? []).map(s).filter(Boolean))].slice(0, 3), why: s(i.why) }))
     .slice(0, 3);
   const seen = new Set<string>();
@@ -182,6 +167,26 @@ export async function askPairing(
   const r = await askJson<PairingRaw>(key, (model, wr) => buildPairingRequest(model, dish, wines, year, wr), opts);
   return normalizePairing(r, wines, year);
 }
+
+// ---------- Accords enregistrés ----------
+
+/** Accord déjà trouvé pour ce plat (ou cette recette) dans cette cave. */
+export const findPairing = (d: CaveFile, q: { dish: string; recipeId?: string; place: string }): SavedPairing | undefined => {
+  const id = pairingId(q);
+  return d.pairings?.find((p) => p.id === id);
+};
+
+/** Enregistre un accord ; une nouvelle recherche du même plat dans la même cave remplace la précédente. */
+export function savePairing(d: CaveFile, q: { dish: string; recipeId?: string; place: string }, res: PairingResult, at = new Date().toISOString()): CaveFile {
+  const p: SavedPairing = { id: pairingId(q), dish: q.dish, ...(q.recipeId ? { recipeId: q.recipeId } : {}), place: q.place, at, ...res };
+  return { ...d, pairings: [p, ...(d.pairings ?? []).filter((x) => x.id !== p.id)] };
+}
+
+export const removePairing = (d: CaveFile, id: string): CaveFile => ({ ...d, pairings: (d.pairings ?? []).filter((p) => p.id !== id) });
+
+/** Vins entrés en cave depuis la recherche : l'accord enregistré ne les a pas regardés. */
+export const newSince = (d: CaveFile, p: SavedPairing): number =>
+  pairable(d.wines, p.place).filter((w) => w.createdAt > p.at || w.purchases?.some((x) => x.date > p.at.slice(0, 10))).length;
 
 // ---------- Cave retenue ----------
 

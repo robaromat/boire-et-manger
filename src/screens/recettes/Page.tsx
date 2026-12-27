@@ -19,6 +19,7 @@ import { CookMode } from './CookMode';
 import { Editor } from './Editor';
 import { snackWithSouvenir } from '../../souvenirs/pending';
 import { navigate } from '../../router';
+import { takeReturn } from '../../cave/pairReturn';
 import { PairSheet } from '../cave/PairSheet';
 import { CheckSheet } from './CheckSheet';
 import { settings } from '../../settings/settings';
@@ -36,13 +37,18 @@ type SheetKind =
   | { k: 'edit' }
   | { k: 'viewer'; photo: string }
   | { k: 'check' }
-  | { k: 'pair' }
+  | { k: 'pair'; savedId?: string }
   | null;
 
 export function Page({ r, onBack, startCourses }: { r: Recipe; onBack: () => void; startCourses?: boolean }) {
   const [portions, setPortions] = useState(r.servings ?? 4);
   // Recette tout juste enregistrée avec « Ajouter aussi aux courses » : la revue s'ouvre d'office.
-  const [sheet, setSheet] = useState<SheetKind>(startCourses ? { k: 'courses' } : null);
+  const [sheet, setSheet] = useState<SheetKind>(() => {
+    if (startCourses) return { k: 'courses' };
+    // Retour d'un vin ouvert depuis les accords de cette recette : la liste proposée se rouvre.
+    const savedId = takeReturn(r.id);
+    return savedId ? { k: 'pair', savedId } : null;
+  });
   useEffect(() => setPortions(r.servings ?? 4), [r.id, r.servings]);
 
   const avg = avgRating(r);
@@ -277,7 +283,7 @@ export function Page({ r, onBack, startCourses }: { r: Recipe; onBack: () => voi
       {sheet?.k === 'courses' && <CoursesSheet r={r} portions={portions} onClose={close} />}
       {sheet?.k === 'cook' && <CookMode r={r} portions={portions} onQuit={() => setSheet({ k: 'done', afterCook: true })} onClose={close} />}
       {sheet?.k === 'viewer' && <Viewer photo={sheet.photo} onClose={close} />}
-      {sheet?.k === 'pair' && <PairSheet recipeId={r.id} onOpen={(id) => navigate({ name: 'tab', tab: 'cave', sub: id })} onClose={close} />}
+      {sheet?.k === 'pair' && <PairSheet recipeId={r.id} savedId={sheet.savedId} onOpen={(id) => navigate({ name: 'tab', tab: 'cave', sub: id })} onClose={close} />}
       {sheet?.k === 'check' && <CheckSheet text={recipeAsText(r, r.servings ?? 0)} onClose={close} onEdit={() => setSheet({ k: 'edit' })} />}
     </>
   );

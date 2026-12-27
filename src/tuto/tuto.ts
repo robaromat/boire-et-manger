@@ -99,9 +99,9 @@ export const TUTO_STEPS: TutoStep[] = [
   {
     id: 'cave.accords',
     tab: 'cave',
-    since: '2026-12-26',
+    since: '2026-12-27',
     title: 'Que boire avec… ?',
-    text: "Écris un plat ou choisis une recette du carnet : ChatGPT propose les bouteilles de ta cave qui vont avec, et l'accord idéal si tu veux en acheter une. Tu peux chercher dans une seule cave : ton choix est retenu. Le bouton est aussi sur chaque fiche recette.",
+    text: "Écris un plat ou choisis une recette du carnet : ChatGPT propose les bouteilles de ta cave qui vont avec, et l'accord idéal si tu veux en acheter une. Tu peux chercher dans une seule cave : ton choix est retenu. Chaque accord est enregistré : tu le retrouves sans refaire la recherche. Le bouton est aussi sur chaque fiche recette.",
   },
   {
     id: 'cave.ajout',

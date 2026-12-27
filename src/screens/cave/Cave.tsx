@@ -12,6 +12,7 @@ import { AddSheet, type AddWineResult } from './AddSheet';
 import { Home, view } from './Home';
 import { ImportSheet } from './ImportSheet';
 import { WinePage, type StartSheet } from './WinePage';
+import { returnRecipe, takeReturn } from '../../cave/pairReturn';
 import { PairSheet } from './PairSheet';
 import { Reports } from './Reports';
 import type { WineKind } from './WineEditor';
@@ -25,13 +26,23 @@ export function Cave({ openId }: { openId?: string }) {
   const data = e?.data.value ?? null;
   const [add, setAdd] = useState<AddState | null>(null);
   const [importing, setImporting] = useState(false);
-  const [pairing, setPairing] = useState(false);
+  const [pairing, setPairing] = useState<{ savedId?: string } | null>(null);
   const [start, setStart] = useState<{ id: string; sheet: StartSheet } | null>(null);
   const reports = openId === 'rapports';
   const wine = openId && !reports ? data?.wines.find((w) => w.id === openId) : undefined;
 
   const open = (id: string) => navigate({ name: 'tab', tab: 'cave', sub: id }, { replace: !!openId });
-  const close = () => back({ name: 'tab', tab: 'cave' });
+  const close = () => {
+    const recipe = returnRecipe(openId);
+    back(recipe ? { name: 'tab', tab: 'recettes', sub: recipe } : { name: 'tab', tab: 'cave' });
+  };
+
+  // Retour d'un vin ouvert depuis « Que boire avec… ? » : la liste proposée se rouvre.
+  useEffect(() => {
+    if (openId) return;
+    const savedId = takeReturn();
+    if (savedId) setPairing({ savedId });
+  }, [openId]);
 
   // « Dégusté ailleurs » ouvre la note sur la fiche une seule fois.
   useEffect(() => {
@@ -94,7 +105,7 @@ export function Cave({ openId }: { openId?: string }) {
 
   return (
     <div class="rec cave" data-open={wine || reports ? '' : undefined}>
-      <Home data={data} openId={wine?.id} onOpen={open} onAdd={() => setAdd({ kind: view.value === 'bus' ? 'ailleurs' : view.value === 'envies' ? 'envie' : undefined })} onImport={() => setImporting(true)} onBought={bought} onReports={() => open('rapports')} onPair={() => setPairing(true)}
+      <Home data={data} openId={wine?.id} onOpen={open} onAdd={() => setAdd({ kind: view.value === 'bus' ? 'ailleurs' : view.value === 'envies' ? 'envie' : undefined })} onImport={() => setImporting(true)} onBought={bought} onReports={() => open('rapports')} onPair={() => setPairing({})}
         onDrinkAside={(id, asideId) => {
           setStart({ id, sheet: { k: 'drank', reason: 'bue', asideId } });
           open(id);
@@ -116,7 +127,7 @@ export function Cave({ openId }: { openId?: string }) {
       </div>
       {add && data && <AddSheet data={data} prefill={add.prefill} kind={add.kind} onClose={() => setAdd(null)} onSave={(r) => void onSave(r, add.wishId)} />}
       {importing && <ImportSheet onClose={() => setImporting(false)} />}
-      {pairing && <PairSheet onOpen={open} onClose={() => setPairing(false)} />}
+      {pairing && <PairSheet savedId={pairing.savedId} onOpen={open} onClose={() => setPairing(null)} />}
       <Snack />
     </div>
   );
