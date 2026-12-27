@@ -121,5 +121,10 @@ chaque carnet.
   mal désignés (numéro et nom qui ne correspondent pas), et montre 3 bouteilles au plus, à boire bientôt d'abord.
   Filtre par cave, retenu sur l'appareil. « Mettre de côté » et ajout aux envies depuis la réponse.
 
+### Ajout du 27/12/2026 (v1.16.0)
+- Accords mets et vins enregistrés dans cave.json (`pairings`, un par plat et par cave, fusionnés entre téléphones) :
+  retrouvés sans redemander à ChatGPT, « Chercher à nouveau » pour actualiser, bouteilles bues retirées de la liste,
+  vins entrés depuis signalés. Retour d'une fiche vin ouverte depuis un accord → la liste proposée.
+
 ### Plus tard (hors v1)
 Planning des repas, recherche globale, minuteurs, deuxième utilisateur, import Mapstr.

@@ -3,29 +3,38 @@ import '../../styles/cave.css';
 import { Icon } from '../../components/Icon';
 import { Sheet, sheetsSettled } from '../../components/Sheet';
 import { showSnack } from '../../components/Snack';
-import { addWish, filterChoices, inCellar, putBack, removeWish, setAside, slotLabel, vintageLabel, windowState, wineName } from '../../cave/ops';
-import { askPairing, isColor, lastPlace, pairable, rememberPlace, toneLabel, type PairingBottle, type PairingDish, type PairingIdeal, type PairingResult } from '../../cave/pairing';
+import { addWish, bottles, filterChoices, inCellar, pairingId, putBack, removeWish, setAside, slotLabel, vintageLabel, windowState, wineName } from '../../cave/ops';
+import {
+  askPairing, findPairing, isColor, lastPlace, newSince, pairable, rememberPlace, removePairing, savePairing, toneLabel,
+  type PairingBottle, type PairingDish, type PairingIdeal, type SavedPairing,
+} from '../../cave/pairing';
+import { rememberReturn } from '../../cave/pairReturn';
 import type { CaveFile, Wine } from '../../cave/types';
+import { normalizeName } from '../../model/qty';
 import { RecipeError } from '../../recipe/read';
 import { navigate } from '../../router';
 import { settings } from '../../settings/settings';
 import { caveEngine, mutateCave, recipesEngine } from '../../sync/store';
+import { shortDate } from '../recettes/bits';
 import { Dot, WineArt, YEAR, whereText } from './bits';
 
 // « Que boire avec… ? » : un plat ou une recette du carnet → les bouteilles de la cave qui vont avec, et l'accord idéal
 // hors cave. Ouvert depuis la Cave (plat à saisir) ou depuis une fiche recette (demande lancée d'office).
+// Chaque réponse est enregistrée dans cave.json : le même plat dans la même cave la retrouve sans redemander.
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-export function PairSheet({ recipeId, onOpen, onClose }: { recipeId?: string; onOpen: (wineId: string) => void; onClose: () => void }) {
+export function PairSheet({ recipeId, savedId, onOpen, onClose }: { recipeId?: string; /** Accord enregistré à rouvrir. */ savedId?: string; onOpen: (wineId: string) => void; onClose: () => void }) {
   const data = caveEngine.value?.data.value ?? null;
   const recipes = useMemo(() => recipesEngine.value?.data.value?.recipes ?? [], []);
-  const [text, setText] = useState(() => recipes.find((r) => r.id === recipeId)?.title ?? '');
+  const start = useMemo(() => data?.pairings?.find((p) => p.id === savedId), []);
+  const [text, setText] = useState(() => start?.dish ?? recipes.find((r) => r.id === recipeId)?.title ?? '');
   const places = data ? filterChoices(inCellar(data)).places : [];
-  const [chosen, setChosen] = useState(lastPlace);
+  const [chosen, setChosen] = useState(() => start?.place ?? lastPlace());
   // Cave vidée ou renommée depuis : retour à « Toutes ».
   const place = places.find(([p]) => same(p, chosen))?.[0] ?? '';
-  const [phase, setPhase] = useState<{ k: 'idle' } | { k: 'loading' } | { k: 'error'; text: string } | { k: 'done'; dish: string; res: PairingResult }>({ k: 'idle' });
+  const [phase, setPhase] = useState<{ k: 'idle' } | { k: 'loading' } | { k: 'error'; text: string } | { k: 'done'; id: string }>(start ? { k: 'done', id: start.id } : { k: 'idle' });
+  const saved = phase.k === 'done' ? data?.pairings?.find((p) => p.id === phase.id) : undefined;
   const abort = useRef<AbortController | null>(null);
   const key = settings.value.openaiKey;
 
@@ -34,24 +43,34 @@ export function PairSheet({ recipeId, onOpen, onClose }: { recipeId?: string; on
     setPhase({ k: 'idle' });
   };
 
-  const run = () => {
+  const query = (at = place) => {
     const title = text.trim();
-    if (!title || !key || !data) return;
+    const r = recipes.find((x) => x.id === recipeId && same(x.title, title)) ?? recipes.find((x) => same(x.title, title));
+    return { r, q: { dish: title, ...(r ? { recipeId: r.id } : {}), place: at } };
+  };
+
+  const run = (fresh = false) => {
+    const { r, q } = query();
+    if (!q.dish || !data) return;
+    const known = fresh ? undefined : findPairing(data, q);
+    if (known) return setPhase({ k: 'done', id: known.id });
+    if (!key) return;
     abort.current?.abort();
     const ctrl = new AbortController();
     abort.current = ctrl;
     setPhase({ k: 'loading' });
-    const r = recipes.find((x) => x.id === recipeId && same(x.title, title)) ?? recipes.find((x) => same(x.title, title));
-    const dish: PairingDish = { title, ...(r?.ingredients.length ? { detail: r.ingredients.map((i) => i.name).join(', ') } : {}) };
+    const dish: PairingDish = { title: q.dish, ...(r?.ingredients.length ? { detail: r.ingredients.map((i) => i.name).join(', ') } : {}) };
     askPairing(key, dish, pairable(data.wines, place), { signal: ctrl.signal })
       .then((res) => {
         if (ctrl.signal.aborted) return;
-        setPhase(res ? { k: 'done', dish: title, res } : { k: 'error', text: `« ${title} » ne ressemble pas à un plat. Précise ce que tu manges.` });
+        if (!res) return setPhase({ k: 'error', text: `« ${q.dish} » ne ressemble pas à un plat. Précise ce que tu manges.` });
+        mutateCave((d) => savePairing(d, q, res));
+        setPhase({ k: 'done', id: pairingId(q) });
       })
       .catch((e: unknown) => !ctrl.signal.aborted && setPhase({ k: 'error', text: e instanceof RecipeError ? e.message : 'Demande impossible : ' + String(e) }));
   };
   useEffect(() => {
-    if (recipeId) run();
+    if (recipeId && !start) run();
     return () => abort.current?.abort();
   }, []);
 
@@ -60,15 +79,36 @@ export function PairSheet({ recipeId, onOpen, onClose }: { recipeId?: string; on
     setChosen(p);
     rememberPlace(p);
     reset(); // la réponse affichée portait sur une autre cave
+    const known = data && text.trim() ? findPairing(data, query(p).q) : undefined;
+    if (known) setPhase({ k: 'done', id: known.id });
+  };
+
+  const show = (p: SavedPairing) => {
+    setText(p.dish);
+    setChosen(p.place);
+    setPhase({ k: 'done', id: p.id });
+  };
+  const forget = (p: SavedPairing) => {
+    mutateCave((d) => removePairing(d, p.id));
+    showSnack('Accord supprimé', () => mutateCave((d) => (d.pairings?.some((x) => x.id === p.id) ? d : { ...d, pairings: [p, ...(d.pairings ?? [])] })));
   };
 
   const open = async (id: string) => {
+    if (saved) rememberReturn({ pairingId: saved.id, wineId: id, ...(recipeId ? { recipeId } : {}) });
     onClose();
     await sheetsSettled();
     onOpen(id);
   };
 
-  const found = phase.k === 'done' ? phase.res.bottles.flatMap((b) => { const w = data?.wines.find((x) => x.id === b.id); return w ? [{ b, w }] : []; }) : [];
+  // Depuis la recherche, une bouteille a pu être bue : on ne montre que celles encore là.
+  const found = (saved?.bottles ?? []).flatMap((b) => {
+    const w = data?.wines.find((x) => x.id === b.id);
+    return w && bottles(w) > 0 ? [{ b, w }] : [];
+  });
+  const gone = (saved?.bottles.length ?? 0) - found.length;
+  const added = saved && data ? newSince(data, saved) : 0;
+  const typed = normalizeName(text);
+  const kept = recipeId || phase.k !== 'idle' ? [] : (data?.pairings ?? []).filter((p) => normalizeName(p.dish).includes(typed)).sort((a, b) => b.at.localeCompare(a.at));
 
   return (
     <Sheet onClose={onClose} label="Que boire avec… ?">
@@ -78,14 +118,15 @@ export function PairSheet({ recipeId, onOpen, onClose }: { recipeId?: string; on
           Fermer
         </button>
       </div>
-      {!key ? (
+      {!key && (
         <div class="notice">
           Les accords sont proposés par ChatGPT : il faut une clé OpenAI, à coller dans les Réglages.
           <button class="btn small" onClick={() => { onClose(); void sheetsSettled().then(() => navigate({ name: 'settings' })); }}>
             Ouvrir les Réglages
           </button>
         </div>
-      ) : (
+      )}
+      {(key || !!data?.pairings?.length) && (
         <form
           class="pair-form"
           onSubmit={(e) => {
@@ -129,7 +170,7 @@ export function PairSheet({ recipeId, onOpen, onClose }: { recipeId?: string; on
               </div>
             </div>
           )}
-          {phase.k !== 'loading' && phase.k !== 'done' && (
+          {key && phase.k !== 'loading' && phase.k !== 'done' && (
             <button class="btn primary block" type="submit" disabled={!text.trim() || !data}>
               <Icon name="glass" />
               Trouver l’accord
@@ -151,26 +192,52 @@ export function PairSheet({ recipeId, onOpen, onClose }: { recipeId?: string; on
           {phase.text}
         </div>
       )}
-      {phase.k === 'done' && data && (
+      {kept.length > 0 && (
+        <section class="pair-kept">
+          <h3>Accords enregistrés</h3>
+          {kept.map((p) => (
+            <div class="pair-row" key={p.id}>
+              <button onClick={() => show(p)}>
+                <b>{p.dish}</b>
+                <span class="meta">
+                  {p.place || 'Toutes mes caves'} · {shortDate(p.at)}
+                </span>
+              </button>
+              <button class="iconbtn" aria-label={`Supprimer l’accord ${p.dish}`} onClick={() => forget(p)}>
+                <Icon name="trash" />
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+      {saved && data && (
         <div class="pair-res" role="status">
-          {phase.res.summary && <p>{phase.res.summary}</p>}
+          {saved.summary && <p>{saved.summary}</p>}
           <section>
-            <h3>{place ? `Dans ta cave : ${place}` : 'Dans ta cave'}</h3>
+            <h3>{saved.place ? `Dans ta cave : ${saved.place}` : 'Dans ta cave'}</h3>
             {found.length ? (
-              found.map(({ b, w }) => <Bottle key={w.id} b={b} w={pairable([w], place)[0] ?? w} place={place} onOpen={() => void open(w.id)} />)
+              found.map(({ b, w }) => <Bottle key={w.id} b={b} w={w} place={saved.place} onOpen={() => void open(w.id)} />)
             ) : (
-              <p class="note">Aucune bouteille {place ? `de ${place} ` : ''}ne va vraiment avec ce plat. Vois plutôt l’accord idéal.</p>
+              <p class="note">{gone ? 'Les bouteilles proposées ne sont plus en cave.' : `Aucune bouteille ${saved.place ? `de ${saved.place} ` : ''}ne va vraiment avec ce plat.`} Vois plutôt l’accord idéal.</p>
             )}
+            {found.length > 0 && gone > 0 && <p class="note">{gone > 1 ? `${gone} bouteilles proposées ne sont plus en cave.` : 'Une bouteille proposée n’est plus en cave.'}</p>}
+            {added > 0 && <p class="note">{added > 1 ? `${added} vins sont entrés` : 'Un vin est entré'} en cave depuis cette recherche.</p>}
           </section>
-          {phase.res.ideal.length > 0 && (
+          {saved.ideal.length > 0 && (
             <section>
               <h3>{found.length ? 'Accord idéal, hors cave' : 'Accord idéal'}</h3>
-              {phase.res.ideal.map((i, k) => (
-                <Ideal key={k} i={i} dish={phase.dish} data={data} />
+              {saved.ideal.map((i, k) => (
+                <Ideal key={k} i={i} dish={saved.dish} data={data} />
               ))}
             </section>
           )}
-          <p class="note">Proposé par ChatGPT, à titre d’idée.</p>
+          <p class="note">Proposé par ChatGPT le {shortDate(saved.at)}, à titre d’idée. Accord enregistré.</p>
+          {key && (
+            <button class="btn ghost block" onClick={() => run(true)}>
+              <Icon name="refresh" />
+              Chercher à nouveau
+            </button>
+          )}
         </div>
       )}
     </Sheet>
@@ -204,7 +271,7 @@ function Bottle({ b, w, place, onOpen }: { b: PairingBottle; w: Wine; place: str
           <b>
             {wineName(w)} {vintageLabel(w)}
           </b>
-          <span class="meta">{[w.appellation, whereText(w) || (w.aside?.length ? 'déjà de côté' : '')].filter(Boolean).join(' · ')}</span>
+          <span class="meta">{[w.appellation, whereText(w), w.aside?.length ? 'à déguster' : ''].filter(Boolean).join(' · ')}</span>
           <span class="pair-tags">
             <span class="wtag">{b.fit === 'excellent' ? 'Excellent accord' : 'Bon accord'}</span>
             {ripe && <span class={`wtag ${st === 'late' ? 'late' : 'plain'}`}>{ripe}</span>}

@@ -1,4 +1,5 @@
 import { newId } from '../lib/ids';
+import { normalizeName } from '../model/qty';
 import { DEFAULT_PLACES, DRINK_LABELS, drinkOf, isWine, type DrinkKind, WINE_LABEL_NAMES, sortPurchases, type Purchase, isTasting, type Aside, type CaveFile, type Exit, type PlaceDef, type Slot, type Wine, type WineColor, type Wish } from './types';
 
 // Opérations sur la cave, sans effet de bord (testées dans cave.test.ts).
@@ -176,8 +177,13 @@ export function renamePlace(d: CaveFile, from: string, to: string): CaveFile {
         ? { ...w, stock: w.stock.map((s) => (s.place.trim().toLowerCase() === k ? { ...s, place: to.trim() } : s)), updatedAt: t }
         : w,
     ),
+    // Les accords enregistrés pour cette cave suivent son nouveau nom.
+    ...(d.pairings ? { pairings: d.pairings.map((p) => (p.place.trim().toLowerCase() === k ? { ...p, place: to.trim(), id: pairingId({ ...p, place: to }) } : p)) } : {}),
   };
 }
+
+/** Identifiant d'un accord enregistré : la recette (même renommée) ou le plat, et la cave. */
+export const pairingId = (p: { dish: string; recipeId?: string; place: string }) => `m_${p.recipeId ?? normalizeName(p.dish)}|${p.place.trim().toLowerCase()}`;
 
 /** Nombre de bouteilles rangées dans une cave. */
 export const bottlesIn = (d: CaveFile, place: string) =>

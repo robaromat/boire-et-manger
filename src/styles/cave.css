@@ -221,3 +221,7 @@
 .pair-kind { display: flex; align-items: center; gap: 8px; }
 .pair-item .choice button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; background: var(--card); }
 .pair-item .choice button:disabled { opacity: .7; }
+.pair-kept { display: grid; }
+.pair-kept h3 { margin: 0 0 4px; font-size: 17px; }
+.pair-row { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+.pair-row > button:first-child { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: left; padding: 10px 0; }

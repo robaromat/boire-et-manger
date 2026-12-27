@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { buildPairingRequest, normalizePairing, pairable, askPairing } from './pairing';
-import { addWine, emptyWineDraft, setAside, type WineDraft } from './ops';
-import { emptyCaveFile, type CaveFile } from './types';
+import { buildPairingRequest, normalizePairing, pairable, askPairing, findPairing, newSince, removePairing, savePairing } from './pairing';
+import { mergeCave } from './merge';
+import { addWine, emptyWineDraft, renamePlace, setAside, type WineDraft } from './ops';
+import { emptyCaveFile, parseCaveFile, type CaveFile } from './types';
 
 const Y = 2026;
 const wine = (d: CaveFile, p: Partial<WineDraft>, place = 'Sens') => addWine(d, { ...emptyWineDraft(), ...p }, place ? [{ place, shelf: '1', n: 2 }] : []).data;
@@ -64,5 +65,49 @@ describe('que boire avec', () => {
     const f = (async (url: string) =>
       new Response(JSON.stringify(url.endsWith('/models') ? { data: [{ id: 'gpt-5-mini' }] } : { choices: [{ message: { content: JSON.stringify(reply) } }] }))) as typeof fetch;
     expect((await askPairing('sk-pair', { title: 'Huîtres' }, ws, { fetch: f, year: Y }))!.bottles[0]!.id).toBe(ws[1]!.id);
+  });
+});
+
+describe('accords enregistrés', () => {
+  const res = { summary: 's', ideal: [{ tone: 'blanc' as const, names: ['Chablis'], why: 'w' }], bottles: [{ id: 'w_1', fit: 'bon' as const, why: 'w' }] };
+  const T1 = '2026-12-27T10:00:00.000Z';
+  const T2 = '2026-12-27T11:00:00.000Z';
+  const q = { dish: 'Huîtres', place: 'Sens' };
+
+  it('retrouve le même plat, dans la même cave seulement ; une nouvelle recherche remplace', () => {
+    let d = savePairing(emptyCaveFile(), q, res, T1);
+    expect(findPairing(d, { dish: ' huitres', place: 'sens' })?.at).toBe(T1);
+    expect(findPairing(d, { dish: 'Huîtres', place: '' })).toBeUndefined();
+    d = savePairing(d, q, res, T2);
+    expect(d.pairings!.map((p) => p.at)).toEqual([T2]);
+    expect(removePairing(d, d.pairings![0]!.id).pairings).toEqual([]);
+  });
+
+  it('suit une recette ou une cave renommée', () => {
+    const d = renamePlace(savePairing(emptyCaveFile(), { dish: 'Gratin', recipeId: 'r_1', place: 'Sens' }, res, T1), 'Sens', 'Maison');
+    expect(findPairing(d, { dish: 'Autre titre', recipeId: 'r_1', place: 'Maison' })?.dish).toBe('Gratin');
+  });
+
+  it('survit à l’enregistrement et à la relecture du fichier', () => {
+    const d = savePairing(emptyCaveFile(), q, res, T1);
+    expect(parseCaveFile(JSON.parse(JSON.stringify(d)))).toEqual(d);
+  });
+
+  it('fusion entre téléphones : tout est gardé, la recherche la plus récente gagne, une suppression reste', () => {
+    const base = savePairing(emptyCaveFile(), q, res, T1);
+    const a = savePairing(base, { dish: 'Curry', place: '' }, res, T1);
+    const b = savePairing(base, q, res, T2);
+    const m = mergeCave(base, a, b);
+    expect(m.pairings!.map((p) => [p.dish, p.at]).sort()).toEqual([['Curry', T1], ['Huîtres', T2]]);
+    expect(mergeCave(base, removePairing(base, base.pairings![0]!.id), base).pairings).toBeUndefined();
+  });
+
+  it('signale les vins entrés depuis la recherche', () => {
+    const d = cave();
+    const old = { ...d, wines: d.wines.map((w) => ({ ...w, purchases: undefined, createdAt: '2026-01-01T00:00:00.000Z' })) };
+    const s = savePairing(old, { dish: 'Curry', place: '' }, res, T1);
+    expect(newSince(s, s.pairings![0]!)).toBe(0);
+    const s2 = { ...s, wines: s.wines.map((w) => (w.domaine === 'Domaine A' ? { ...w, createdAt: T2 } : w)) };
+    expect(newSince(s2, s2.pairings![0]!)).toBe(1);
   });
 });

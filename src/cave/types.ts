@@ -171,6 +171,37 @@ export interface Wish {
   createdAt: string;
 }
 
+/** Toutes les teintes possibles d'un accord : couleurs de vin, puis autres boissons. */
+export const TONES: readonly Tone[] = [...COLORS, ...DRINKS.filter((d): d is Exclude<DrinkKind, 'vin'> => d !== 'vin')];
+
+export interface PairingIdeal {
+  tone: Tone;
+  /** Appellations pour un vin, styles pour une autre boisson. */
+  names: string[];
+  why: string;
+}
+export interface PairingBottle {
+  id: string; // vin de la cave
+  fit: 'excellent' | 'bon';
+  why: string;
+}
+/** Réponse de « Que boire avec… ? ». */
+export interface PairingResult {
+  /** Ce que le plat demande, en une phrase. */
+  summary: string;
+  ideal: PairingIdeal[];
+  bottles: PairingBottle[];
+}
+/** Accord gardé, pour le retrouver sans redemander à ChatGPT. */
+export interface SavedPairing extends PairingResult {
+  /** Plat (ou recette) + cave : le même sur tous les téléphones. */
+  id: string;
+  dish: string;
+  recipeId?: string;
+  place: string; // vide = toutes les caves
+  at: string; // date de la recherche
+}
+
 export interface CaveFile {
   schemaVersion: 1;
   /** Notes sur 10. Absent = ancien fichier, notes en étoiles (1 à 5) converties à la lecture. */
@@ -179,6 +210,8 @@ export interface CaveFile {
   wishes: Wish[];
   /** Caves et clayettes proposées dans les listes ; absent = DEFAULT_PLACES. */
   places?: PlaceDef[];
+  /** Accords mets et vins enregistrés ; absent = aucun. */
+  pairings?: SavedPairing[];
 }
 
 export const sortPurchases = (xs: Purchase[]) => [...xs].sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
@@ -214,6 +247,21 @@ function parseExit(x: Record<string, unknown>, stars: boolean): Exit | null {
     where: str(x.where),
     detail: str(x.detail),
     auteur: str(x.auteur) || 'Robin',
+  };
+}
+
+function parsePairing(x: Record<string, unknown>): SavedPairing | null {
+  if (typeof x.id !== 'string' || !str(x.dish)) return null;
+  const list = (y: unknown) => (Array.isArray(y) ? y.filter(isObj) : []);
+  return {
+    id: x.id,
+    dish: str(x.dish),
+    ...(str(x.recipeId) ? { recipeId: str(x.recipeId) } : {}),
+    place: str(x.place),
+    at: str(x.at) || new Date(0).toISOString(),
+    summary: str(x.summary),
+    ideal: list(x.ideal).filter((i) => (TONES as readonly unknown[]).includes(i.tone)).map((i) => ({ tone: i.tone as Tone, names: strs(i.names), why: str(i.why) })),
+    bottles: list(x.bottles).filter((b) => typeof b.id === 'string').map((b) => ({ id: b.id as string, fit: b.fit === 'excellent' ? 'excellent' : 'bon', why: str(b.why) })),
   };
 }
 
@@ -281,5 +329,6 @@ export function parseCaveFile(raw: unknown): CaveFile | null {
   const places = Array.isArray(raw.places)
     ? raw.places.filter(isObj).map((p) => ({ name: str(p.name).trim(), shelves: strs(p.shelves).map((x) => x.trim()).filter(Boolean) })).filter((p) => p.name)
     : undefined;
-  return { schemaVersion: 1, ratingScale: 10, wines, wishes, ...(places ? { places } : {}) };
+  const pairings = Array.isArray(raw.pairings) ? raw.pairings.filter(isObj).map(parsePairing).filter((p): p is SavedPairing => !!p) : [];
+  return { schemaVersion: 1, ratingScale: 10, wines, wishes, ...(places ? { places } : {}), ...(pairings.length ? { pairings } : {}) };
 }

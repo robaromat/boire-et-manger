@@ -1,6 +1,6 @@
 import { mergeEntities } from '../sync/merge';
 import { sameSlot, sortHistory } from './ops';
-import { sortPurchases, type Aside, type CaveFile, type Exit, type Purchase, type Slot, type Wine, type Wish } from './types';
+import { sortPurchases, type Aside, type CaveFile, type Exit, type Purchase, type SavedPairing, type Slot, type Wine, type Wish } from './types';
 
 // Fusion « à trois » de cave.json (même principe que Courses et Recettes, voir sync/merge.ts) :
 // vin par vin ; si les deux appareils ont modifié le même vin, le plus récent gagne pour ses champs,
@@ -39,5 +39,7 @@ export function mergeCave(base: CaveFile | null, local: CaveFile, remote: CaveFi
   // Caves réglées : celles du côté qui les a changées.
   const localChanged = JSON.stringify(local.places ?? null) !== JSON.stringify(base?.places ?? null);
   const places = localChanged ? local.places : remote.places;
-  return { schemaVersion: 1, ratingScale: 10, wines: [...wines.values()], wishes: [...wishes.values()], ...(places ? { places } : {}) };
+  // Accords enregistrés : un par un ; le même plat cherché des deux côtés garde la recherche la plus récente.
+  const pairings = [...mergeEntities<SavedPairing>(byId(base?.pairings), byId(local.pairings), byId(remote.pairings), (x, y) => (x.at >= y.at ? x : y)).values()];
+  return { schemaVersion: 1, ratingScale: 10, wines: [...wines.values()], wishes: [...wishes.values()], ...(places ? { places } : {}), ...(pairings.length ? { pairings } : {}) };
 }
