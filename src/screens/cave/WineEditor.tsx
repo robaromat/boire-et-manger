@@ -3,6 +3,7 @@ import { Icon } from '../../components/Icon';
 import { Sheet } from '../../components/Sheet';
 import { knownWines, placeOptions, shelfOptions, type WineDraft } from '../../cave/ops';
 import { COLORS, COLOR_LABELS, DRINKS, DRINK_LABELS, WINE_LABELS, WINE_LABEL_NAMES, toneOf, type CaveFile, type DrinkKind, type Estimable, type WineColor, type WineLabel } from '../../cave/types';
+import type { LabelOrigin } from '../../cave/label';
 import { Dot, recipeList } from './bits';
 
 // Fiche à vérifier (après lecture d'une étiquette), à remplir (saisie à la main) ou à modifier.
@@ -30,6 +31,8 @@ export function WineEditor(props: {
   data: CaveFile;
   initial: WineDraft;
   mode: 'read' | 'manual' | 'edit';
+  /** Fiche trouvée par le nom : d'où elle vient. Absent = lue sur une photo. */
+  origin?: LabelOrigin;
   kind?: WineKind;
   why?: string;
   title?: string;
@@ -212,7 +215,26 @@ export function WineEditor(props: {
       </div>
       {props.mode === 'read' && (
         <p class="note" style="margin-top:-6px">
-          Lu sur ta photo. Corrige ce qui doit l’être.
+          {!props.origin ? (
+            'Lu sur ta photo. Corrige ce qui doit l’être.'
+          ) : props.origin.kind === 'web' ? (
+            <>
+              Trouvé sur le web
+              {props.origin.url && (
+                <>
+                  {' : '}
+                  <a href={props.origin.url} target="_blank" rel="noopener noreferrer">
+                    {new URL(props.origin.url).hostname.replace(/^www\./, '')}
+                  </a>
+                </>
+              )}
+              . Vérifie que c’est bien cette bouteille.
+            </>
+          ) : props.origin.kind === 'inconnue' ? (
+            'Pas retrouvé sur le web : ton texte est gardé tel quel, à compléter. Ajouter le domaine ou l’appellation peut aider.'
+          ) : (
+            'La recherche web n’a pas répondu : fiche remplie de mémoire par ChatGPT, à vérifier de près.'
+          )}
         </p>
       )}
       {!props.lockDrink && (

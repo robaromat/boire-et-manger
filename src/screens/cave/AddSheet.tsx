@@ -6,7 +6,7 @@ import { imageToDataUrl } from '../../recipe/image';
 import { RecipeError } from '../../recipe/read';
 import { navigate } from '../../router';
 import { settings } from '../../settings/settings';
-import { draftFromLabel, readLabel } from '../../cave/label';
+import { draftFromLabel, readLabel, type LabelOrigin } from '../../cave/label';
 import { emptyWineDraft, type WineDraft } from '../../cave/ops';
 import type { CaveFile } from '../../cave/types';
 import { recipeList } from './bits';
@@ -21,7 +21,7 @@ export interface AddWineResult extends WineEditorResult {
 type Phase =
   | { kind: 'pick'; error?: string }
   | { kind: 'loading'; preview?: string; text?: string }
-  | { kind: 'edit'; draft: WineDraft; mode: 'read' | 'manual'; labelFile: File | null; n?: number };
+  | { kind: 'edit'; draft: WineDraft; mode: 'read' | 'manual'; labelFile: File | null; n?: number; origin?: LabelOrigin };
 
 export function AddSheet(props: {
   data: CaveFile;
@@ -65,7 +65,7 @@ export function AddSheet(props: {
     try {
       const recipes = recipeList();
       const r = await readLabel(key, { text: q }, recipes, { signal: ctrl.signal });
-      if (!ctrl.signal.aborted) setPhase({ kind: 'edit', mode: 'read', labelFile: null, draft: draftFromLabel(r, recipes) });
+      if (!ctrl.signal.aborted) setPhase({ kind: 'edit', mode: 'read', labelFile: null, draft: draftFromLabel(r, recipes), origin: r.origin });
     } catch (e) {
       if (!ctrl.signal.aborted)
         setPhase({ kind: 'edit', mode: 'manual', labelFile: null, draft: { ...emptyWineDraft(), domaine: q } });
@@ -84,6 +84,7 @@ export function AddSheet(props: {
         data={props.data}
         initial={phase.draft}
         mode={phase.mode}
+        origin={phase.origin}
         kind={props.prefill?.kind ?? props.kind}
         title={props.prefill ? (props.prefill.kind === 'cave' ? 'Ranger en cave' : 'Noter la dégustation') : undefined}
         onClose={props.onClose}
@@ -99,8 +100,12 @@ export function AddSheet(props: {
           {phase.preview && <img src={phase.preview} alt="Photo de l’étiquette" />}
           <div class="spinner" aria-hidden="true" />
           <div>
-            <b>{phase.text ? `ChatGPT cherche « ${phase.text} »…` : 'ChatGPT lit l’étiquette…'}</b>
-            <p class="note">Domaine, cuvée, millésime, appellation, puis une estimation de la fenêtre de dégustation et des accords.</p>
+            <b>{phase.text ? `ChatGPT cherche « ${phase.text} » sur le web…` : 'ChatGPT lit l’étiquette…'}</b>
+            <p class="note">
+              {phase.text
+                ? 'Il retrouve la boisson sur le site du producteur ou d’un caviste, puis remplit la fiche. Compte jusqu’à une minute.'
+                : 'Domaine, cuvée, millésime, appellation, puis une estimation de la fenêtre de dégustation et des accords.'}
+            </p>
           </div>
           <button
             class="btn ghost"
@@ -151,7 +156,7 @@ export function AddSheet(props: {
             >
               <Icon name="search" />
               <span>
-                Chercher par le nom<small>ChatGPT remplit la fiche : « Château Musar 2015 », « Chimay bleue »…</small>
+                Chercher par le nom<small>Recherche sur le web, même avec la cuvée seule : « Château Musar 2015 », « Chimay bleue »…</small>
                 <span class="addform">
                   <input class="input" value={name} placeholder="Domaine, cuvée, millésime…" aria-label="Nom à chercher" enterKeyHint="search" onInput={(e) => setName(e.currentTarget.value)} />
                   <button class="btn primary small" type="submit" disabled={!name.trim()}>
@@ -180,7 +185,7 @@ export function AddSheet(props: {
           <span>Saisir à la main</span>
         </button>
       </div>
-      <p class="note">Ensuite tu choisis : en cave, dégusté ailleurs, ou envie. Environ 1 centime par étiquette lue ou nom cherché.</p>
+      <p class="note">Ensuite tu choisis : en cave, dégusté ailleurs, ou envie. Environ 1 centime par étiquette lue, quelques centimes par nom cherché sur le web.</p>
     </Sheet>
   );
 }

@@ -170,6 +170,61 @@ export async function askJson<T>(
 }
 
 /**
+ * Même chose, avec une vraie recherche sur le web (API Responses, outil web_search). `sources` : les pages consultées,
+ * pour ne montrer qu'un lien que ChatGPT a vraiment ouvert.
+ */
+export async function askWebJson<T>(
+  key: string,
+  ask: { system: string; user: string; format: { name: string; strict: boolean; schema: object } },
+  opts: { fetch?: Fetch; signal?: AbortSignal } = {},
+): Promise<{ value: T; sources: string[] }> {
+  const f = opts.fetch ?? fetch;
+  const k = key.trim();
+  const model = await pickModel(k, f, opts.signal);
+  const res = await call(() =>
+    f(`${API}/responses`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${k}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        store: false,
+        ...(model.startsWith('gpt-5') ? { reasoning: { effort: 'low' } } : {}),
+        max_output_tokens: 10000, // réflexion comprise
+        tools: [{ type: 'web_search', search_context_size: 'low', user_location: { type: 'approximate', country: 'FR' } }],
+        tool_choice: 'required',
+        max_tool_calls: 3,
+        include: ['web_search_call.action.sources'],
+        text: { format: { type: 'json_schema', ...ask.format } },
+        input: [
+          { role: 'system', content: ask.system },
+          { role: 'user', content: ask.user },
+        ],
+      }),
+      signal: opts.signal,
+    }),
+  );
+  const body = (await res.json()) as {
+    output?: {
+      type: string;
+      action?: { url?: string | null; sources?: { url?: string }[] | null };
+      content?: { type: string; text?: string; annotations?: { url?: string }[] }[];
+    }[];
+  };
+  const out = body.output ?? [];
+  const parts = out.filter((o) => o.type === 'message').flatMap((o) => o.content ?? []);
+  const text = parts.filter((c) => c.type === 'output_text').map((c) => c.text ?? '').join('');
+  const urls = [
+    ...out.flatMap((o) => [o.action?.url, ...(o.action?.sources ?? []).map((s) => s.url)]),
+    ...parts.flatMap((c) => (c.annotations ?? []).map((a) => a.url)),
+  ];
+  try {
+    return { value: JSON.parse(text) as T, sources: urls.filter((u): u is string => !!u) };
+  } catch {
+    throw new RecipeError('empty', 'La recherche web n’a rien donné d’exploitable.');
+  }
+}
+
+/**
  * « [Lait de coco] » → « {1} ». ChatGPT cite les ingrédients par leur nom : quand il devait compter leur position,
  * il se trompait souvent d'un rang et l'étape affichait la quantité d'un autre ingrédient.
  * Nom introuvable : on garde le nom, sans quantité, plutôt que d'en deviner une fausse.

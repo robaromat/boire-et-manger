@@ -1,4 +1,4 @@
-import { RecipeError, askJson } from '../recipe/read';
+import { RecipeError, askJson, askWebJson } from '../recipe/read';
 import { emptyWineDraft, type WineDraft } from './ops';
 import { COLORS, DRINKS, type DrinkKind, type Estimable, type WineColor, type WineLabel } from './types';
 
@@ -25,7 +25,12 @@ export interface LabelRead {
   organic: boolean;
   biodynamic: boolean;
   no_added_sulfites: boolean;
+  /** Recherche par le nom : d'où vient la fiche (absent pour une photo). */
+  origin?: LabelOrigin;
 }
+
+/** web : boisson retrouvée sur le web (`url` : page consultée) ; inconnue : pas retrouvée ; memoire : le web n'a pas répondu. */
+export type LabelOrigin = { kind: 'web'; url?: string } | { kind: 'inconnue' } | { kind: 'memoire' };
 
 export type LabelInput = { image: string } | { text: string };
 
@@ -71,6 +76,21 @@ whisky, rhum, gin… un spiritueux. Sépare le producteur et le nom du produit (
 cuvee « NEIPA DDH », appellation « NEIPA », drink biere). Remplis tout ce que tu sais ou peux raisonnablement déduire du
 style ; si tu ne connais pas le producteur, garde les mots tapés (avec majuscules) plutôt que de laisser vide.`;
 
+/** Recherche sur le web : les règles qui comptent quand on a de vraies pages sous les yeux. */
+const WEB_RULES = `
+CHERCHE D'ABORD SUR LE WEB, avant de remplir quoi que ce soit : le texte tapé peut n'être QUE le nom de la cuvée (souvent un jeu
+de mots ou une phrase entière), que le producteur, ou les deux. Ne coupe jamais une phrase en deux pour fabriquer un domaine :
+« tu vin plus aux soirées » est une cuvée, le domaine est à trouver.
+Cherche le texte tel quel avec « vin » (ou « bière », « cidre »… selon le cas) ; si rien ne correspond, essaie une
+orthographe voisine. Ne cherche que la boisson, jamais les recettes du carnet.
+Remplis la fiche d'après les pages trouvées (site du producteur de préférence, sinon caviste) : domaine, cuvee avec son
+orthographe exacte, appellation (« Vin de France » compris), region, country, cépages, couleur, bio, sulfites.
+Si plusieurs boissons portent ce nom, prends celle qui correspond le mieux au texte tapé.
+- vintage : seulement l'année tapée ; null si aucune, même si les pages en citent une.
+- found : true si une page montre bien cette boisson ; false si aucune ne correspond vraiment.
+- source : l'adresse complète de la page qui l'identifie le mieux, ou chaîne vide.
+Si found = false, n'invente ni producteur, ni appellation, ni cépages : laisse vide ce que tu ne sais pas.`;
+
 const SCHEMA = {
   name: 'vin',
   strict: true,
@@ -101,15 +121,26 @@ const SCHEMA = {
   },
 } as const;
 
+const WEB_SCHEMA = {
+  ...SCHEMA,
+  schema: {
+    ...SCHEMA.schema,
+    required: ['found', 'source', ...SCHEMA.schema.required],
+    properties: { found: { type: 'boolean' }, source: { type: 'string' }, ...SCHEMA.schema.properties },
+  },
+};
+
 export interface RecipeRef {
   id: string;
   title: string;
   category: string;
 }
 
+const recipeIntro = (recipes: RecipeRef[]) =>
+  `Recettes du carnet :\n${recipes.length ? recipes.map((r, i) => `${i}. ${r.title} (${r.category})`).join('\n') : '(carnet vide)'}\n\n`;
+
 export function buildLabelRequest(model: string, input: LabelInput, recipes: RecipeRef[], year: number, withReasoning = true) {
-  const list = recipes.length ? recipes.map((r, i) => `${i}. ${r.title} (${r.category})`).join('\n') : '(carnet vide)';
-  const intro = `Recettes du carnet :\n${list}\n\n`;
+  const intro = recipeIntro(recipes);
   const user =
     'image' in input
       ? [
@@ -129,6 +160,41 @@ export function buildLabelRequest(model: string, input: LabelInput, recipes: Rec
   };
 }
 
+/** Une adresse citée par ChatGPT n'est gardée que s'il l'a vraiment consultée. */
+function visited(url: string, sources: string[]): string | undefined {
+  const bare = (u: string) => u.trim().replace(/^https?:\/\/(www\.)?/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase();
+  if (!/^https?:\/\//i.test(url.trim())) return undefined;
+  return sources.some((s) => bare(s) === bare(url)) ? url.trim() : undefined;
+}
+
+/** « Chercher par le nom » : recherche sur le web ; si elle est impossible, ChatGPT répond de mémoire. */
+async function readName(key: string, typed: string, recipes: RecipeRef[], year: number, opts: { fetch?: typeof fetch; signal?: AbortSignal }): Promise<LabelRead> {
+  let r: LabelRead;
+  try {
+    const { value, sources } = await askWebJson<LabelRead & { found: boolean; source: string }>(
+      key,
+      { system: PROMPT(year) + TEXT_RULES + WEB_RULES, user: `${recipeIntro(recipes)}Boisson à chercher : ${typed}`, format: WEB_SCHEMA },
+      opts,
+    );
+    const { found, source, ...rest } = value;
+    // Pas retrouvée : le nom reste entier, tel que tapé, plutôt qu'un domaine et une cuvée fabriqués avec ses mots.
+    if (!found) r = { ...rest, domaine: typed, cuvee: '', origin: { kind: 'inconnue' } };
+    else {
+      const url = visited(source ?? '', sources);
+      r = { ...rest, origin: { kind: 'web', ...(url ? { url } : {}) } };
+    }
+  } catch (e) {
+    // Clé refusée, crédit épuisé, annulé : inutile d'insister.
+    if (!(e instanceof RecipeError) || !['server', 'empty', 'network'].includes(e.kind)) throw e;
+    r = { ...(await askJson<LabelRead>(key, (model, wr) => buildLabelRequest(model, { text: typed }, recipes, year, wr), opts)), origin: { kind: 'memoire' } };
+  }
+  // Un nom tapé est toujours une boisson : au pire la fiche reprend le nom.
+  if (!r.domaine?.trim() && !r.cuvee?.trim()) r.domaine = typed;
+  // Le millésime est celui de la bouteille : jamais celui d'une page de caviste.
+  if (r.vintage != null && !typed.includes(String(r.vintage))) r.vintage = null;
+  return { ...r, is_wine: true };
+}
+
 export async function readLabel(
   key: string,
   input: LabelInput,
@@ -136,12 +202,8 @@ export async function readLabel(
   opts: { fetch?: typeof fetch; signal?: AbortSignal; year?: number } = {},
 ): Promise<LabelRead> {
   const year = opts.year ?? new Date().getFullYear();
+  if ('text' in input) return readName(key, input.text.trim(), recipes.slice(0, 200), year, opts);
   const r = await askJson<LabelRead>(key, (model, wr) => buildLabelRequest(model, input, recipes.slice(0, 200), year, wr), opts);
-  if ('text' in input) {
-    // Un nom tapé est toujours une boisson : jamais « rien trouvé », au pire la fiche reprend le nom.
-    if (!r.domaine?.trim() && !r.cuvee?.trim()) r.domaine = input.text.trim();
-    return { ...r, is_wine: true };
-  }
   if (!r.is_wine) throw new RecipeError('empty', 'Pas d’étiquette de boisson reconnue. Essaie une photo plus nette, bien cadrée sur l’étiquette.');
   return r;
 }
