@@ -126,5 +126,10 @@ chaque carnet.
   retrouvés sans redemander à ChatGPT, « Chercher à nouveau » pour actualiser, bouteilles bues retirées de la liste,
   vins entrés depuis signalés. Retour d'une fiche vin ouverte depuis un accord → la liste proposée.
 
+### Ajout du 30/12/2026 (v1.17.0)
+- « Chercher par le nom » et « Compléter avec ChatGPT » : vraie recherche sur le web (API Responses, outil `web_search`)
+  au lieu de la mémoire du modèle. Une cuvée seule suffit ; la page consultée est affichée. Pas retrouvé → le nom reste
+  entier, sans domaine inventé. Web indisponible → réponse de mémoire, signalée. Millésime : seulement celui tapé.
+
 ### Plus tard (hors v1)
 Planning des repas, recherche globale, minuteurs, deuxième utilisateur, import Mapstr.

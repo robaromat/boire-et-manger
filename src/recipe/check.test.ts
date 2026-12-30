@@ -88,6 +88,53 @@ describe('Donne-moi des infos (vin)', () => {
   });
 });
 
+describe('Chercher une boisson par son nom, sur le web', () => {
+  const page = 'https://www.exemple.fr/tu-vin-plus-aux-soirees';
+  const hit = { found: true, source: page + '?utm_source=openai', is_wine: true, drink: 'vin', domaine: 'Mas del Périé', cuvee: 'Tu vin plus aux soirées', vintage: 2024, color: 'rouge', appellation: 'Vin de France', region: 'Sud-Ouest', country: 'France', grapes: 'Malbec, Merlot', style: '', drink_from: null, drink_to: null, pairings: [], recipes: [], organic: true, biodynamic: false, no_added_sulfites: false };
+  function web(reply: unknown, status = 200) {
+    const calls: { url: string; body: any }[] = [];
+    const f = (async (url: string, init?: RequestInit) => {
+      calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (url.endsWith('/models')) return json(200, { data: [{ id: 'gpt-5-mini' }] });
+      if (url.endsWith('/responses'))
+        return json(status, status === 200 ? {
+          output: [
+            { type: 'reasoning' },
+            { type: 'web_search_call', action: { type: 'search', sources: [{ type: 'url', url: page }] } },
+            { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(reply), annotations: [] }] },
+          ],
+        } : { error: { message: 'web_search indisponible' } });
+      return json(200, { choices: [{ message: { content: JSON.stringify({ ...hit, domaine: 'De mémoire' }) } }] });
+    }) as typeof fetch;
+    return { f, calls };
+  }
+  const ask = (f: typeof fetch, text = 'tu vin plus aux soirées') => readLabel('sk-test-web', { text }, [], { fetch: f });
+
+  it('cherche vraiment sur le web, garde la page consultée, pas le millésime du caviste', async () => {
+    const { f, calls } = web(hit);
+    const r = await ask(f);
+    expect(r).toMatchObject({ domaine: 'Mas del Périé', cuvee: 'Tu vin plus aux soirées', vintage: null, origin: { kind: 'web', url: hit.source } });
+    const req = calls.find((c) => c.url.endsWith('/responses'))!.body;
+    expect(req.tools[0].type).toBe('web_search');
+    expect(req.text.format).toMatchObject({ type: 'json_schema', strict: true });
+    expect(req.text.format.schema.required.sort()).toEqual(Object.keys(req.text.format.schema.properties).sort());
+    expect((await ask(f, 'tu vin plus aux soirées 2024')).vintage).toBe(2024);
+  });
+  it('n’affiche pas une adresse jamais consultée', async () => {
+    expect((await ask(web({ ...hit, source: 'https://invente.fr/x' }).f)).origin).toEqual({ kind: 'web' });
+  });
+  it('pas retrouvé : le nom reste entier', async () => {
+    const r = await ask(web({ ...hit, found: false, source: '', domaine: 'Tu vin', cuvee: 'plus aux soirées' }).f);
+    expect(r).toMatchObject({ domaine: 'tu vin plus aux soirées', cuvee: '', origin: { kind: 'inconnue' } });
+  });
+  it('web indisponible : réponse de mémoire, signalée ; clé refusée : pas de second essai', async () => {
+    expect(await ask(web(hit, 400).f)).toMatchObject({ domaine: 'De mémoire', origin: { kind: 'memoire' } });
+    const { f, calls } = web(hit, 401);
+    await expect(ask(f)).rejects.toThrow(/Clé OpenAI refusée/);
+    expect(calls.some((c) => c.url.endsWith('/chat/completions'))).toBe(false);
+  });
+});
+
 describe('Chercher une boisson par son nom', () => {
   const empty: LabelRead = { is_wine: false, drink: 'biere', domaine: '', cuvee: '', vintage: null, color: 'blanc', appellation: '', region: '', country: '', grapes: '', style: '', drink_from: null, drink_to: null, pairings: [], recipes: [], organic: false, biodynamic: false, no_added_sulfites: false };
   it('un nom tapé n’est jamais « rien trouvé » : la fiche reprend au moins le nom', async () => {
