@@ -3,6 +3,8 @@
 // La plupart des sites de recettes publient pour Google une fiche « Recipe » (schema.org, en JSON-LD) : si on la
 // trouve, on n'envoie à ChatGPT que ses lignes (titre, portions, ingrédients) ; sinon, le texte de la page.
 
+import { extractCaption, isInstagram, postCode } from './instagram';
+
 const RELAY = 'https://r.jina.ai/';
 const MAX_TEXT = 15000;
 
@@ -87,8 +89,47 @@ async function relay(url: string, html: boolean): Promise<Response> {
   return fetch(RELAY + url, html ? { headers: { 'X-Return-Format': 'html' } } : undefined);
 }
 
+/** Légende d'une publication Instagram : version intégrée d'abord, page normale ensuite. */
+async function fetchInstagram(url: string): Promise<PageText> {
+  let code = postCode(url);
+  let busy = false;
+  const read = async (target: string) => {
+    try {
+      const res = await relay(target, true);
+      if (res.status === 429) busy = true;
+      if (!res.ok) return null;
+      const html = await res.text();
+      code ??= postCode(html); // lien « /share/… » : la vraie adresse est dans la page
+      return extractCaption(html);
+    } catch {
+      return null;
+    }
+  };
+  const embed = () => (code ? read(`https://www.instagram.com/p/${code}/embed/captioned/`) : null);
+  const known = !!code;
+  const c = (await embed()) ?? (await read(url)) ?? (known ? null : await embed());
+  if (c)
+    return {
+      text: c.text.slice(0, MAX_TEXT),
+      structured: false,
+      url: code ? `https://www.instagram.com/p/${code}/` : url,
+      label: c.account ? `Instagram, @${c.account}` : 'Instagram',
+    };
+  if (busy) throw new LinkError('Trop de pages lues d’un coup : réessaie dans une minute.');
+  throw new LinkError('Instagram n’a pas laissé lire cette légende. Déplie-la, fais une ou plusieurs captures d’écran, puis « Choisir dans la galerie ».');
+}
+
+export interface PageText {
+  text: string;
+  structured: boolean;
+  /** Adresse et nom à garder sur la fiche, s'ils diffèrent du lien collé. */
+  url?: string;
+  label?: string;
+}
+
 /** Texte à faire lire pour une adresse de recette : la fiche Recipe si la page en a une, sinon son texte. */
-export async function fetchRecipeText(url: string): Promise<{ text: string; structured: boolean }> {
+export async function fetchRecipeText(url: string): Promise<PageText> {
+  if (isInstagram(url)) return fetchInstagram(url);
   try {
     const res = await relay(url, true);
     if (res.ok) {
@@ -109,6 +150,6 @@ export async function fetchRecipeText(url: string): Promise<{ text: string; stru
   const raw = await res.text();
   const body = raw.split(/^Markdown Content:\s*$/m)[1] ?? raw;
   if (body.trim().length < 80)
-    throw new LinkError('Page vide ou réservée aux comptes connectés (Instagram, TikTok…). Fais plutôt une capture d’écran.');
+    throw new LinkError('Page vide ou réservée aux comptes connectés (TikTok, Facebook…). Fais plutôt une capture d’écran.');
   return { text: body.slice(0, MAX_TEXT), structured: false };
 }

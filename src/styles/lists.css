@@ -132,13 +132,6 @@
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22); z-index: 2;
 }
 .sheet.full { max-height: 100dvh; height: 100dvh; border-radius: 0; align-content: start; padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
-.photo-opts { display: grid; gap: 10px; }
-.photo-opt {
-  display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 16px; border: 1px solid var(--line);
-  background: var(--bg); text-align: left; font-size: 17px; font-weight: 600; cursor: pointer;
-}
-.photo-opt small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-top: 2px; }
-.photo-opt .i { width: 28px; height: 28px; color: var(--accent); }
 .note { font-size: 13px; color: var(--muted); line-height: 1.45; margin: 0; }
 .loading { display: grid; place-items: center; gap: 16px; text-align: center; padding: 40px 0; }
 .loading img { max-width: 70%; max-height: 240px; border-radius: 12px; object-fit: cover; }

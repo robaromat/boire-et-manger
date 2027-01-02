@@ -14,6 +14,7 @@ import { navigate } from '../router';
 import { engine, mutate } from '../sync/store';
 import { ItemSheet } from './ItemSheet';
 import { ListSheet } from './ListSheet';
+import { sourceFileOf, sourceForBook } from './RecipeSource';
 import { RecipeSheet, type KeepRequest } from './RecipeSheet';
 import { newId } from '../lib/ids';
 import { recipesInList, removeRecipeFromList } from '../model/lists';
@@ -313,9 +314,9 @@ export function Lists() {
 }
 
 async function keepRecipe(k: KeepRequest): Promise<string> {
-  const draft = draftFromRead(k.recipe, k.source.kind === 'photo' ? { kind: 'photo' } : { kind: 'link', url: k.source.url, label: k.source.host });
+  const draft = draftFromRead(k.recipe, sourceForBook(k.source));
   try {
-    return await saveNewRecipe(draft, { sourceFile: k.source.kind === 'photo' ? k.source.file : null });
+    return await saveNewRecipe(draft, { sourceFile: sourceFileOf(k.source) });
   } catch {
     showSnack('La recette n’a pas pu être rangée dans le carnet (photo illisible).');
     return newId('x');

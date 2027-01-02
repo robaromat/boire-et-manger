@@ -45,7 +45,7 @@ describe('lecture par OpenAI', () => {
   });
 
   it('pas de réglage de raisonnement pour les modèles qui ne le connaissent pas', () => {
-    expect(buildRequest('gpt-4.1-mini', { image: 'x' })).not.toHaveProperty('reasoning_effort');
+    expect(buildRequest('gpt-4.1-mini', { images: ['x'] })).not.toHaveProperty('reasoning_effort');
   });
 
   it('réessaie sans raisonnement si le modèle le refuse', async () => {
