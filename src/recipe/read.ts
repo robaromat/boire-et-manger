@@ -102,15 +102,23 @@ export async function pickModel(key: string, f: Fetch = fetch, signal?: AbortSig
   return model;
 }
 
-/** Ce qu'on fait lire : une photo (data URL) ou le texte d'une page de recette. */
-export type RecipeInput = { image: string } | { text: string };
+export const MAX_IMAGES = 6;
+
+/** Ce qu'on fait lire : une ou plusieurs images (data URL) d'une même recette, ou un texte (page, légende). */
+export type RecipeInput = { images: string[] } | { text: string };
 
 export function buildRequest(model: string, input: RecipeInput, withReasoning = true) {
   const user =
-    'image' in input
+    'images' in input
       ? [
-          { type: 'text', text: 'Voici la recette.' },
-          { type: 'image_url', image_url: { url: input.image, detail: 'high' } },
+          {
+            type: 'text',
+            text:
+              input.images.length > 1
+                ? `Voici ${input.images.length} images d'une seule et même recette, peut-être dans le désordre. Assemble-les. Les captures se chevauchent souvent : une ligne visible sur deux images ne compte qu'une fois, n'additionne pas ses quantités.`
+                : 'Voici la recette.',
+          },
+          ...input.images.map((url) => ({ type: 'image_url', image_url: { url, detail: 'high' } })),
         ]
       : `Voici le texte d'une page de recette :
 
@@ -129,8 +137,11 @@ ${input.text}`;
 
 /** Envoie l'image (data URL) ou le texte, et renvoie la recette lue. */
 export async function readRecipe(key: string, input: string | RecipeInput, opts: { fetch?: Fetch; signal?: AbortSignal } = {}): Promise<Recipe> {
-  const what: RecipeInput = typeof input === 'string' ? { image: input } : input;
-  return normalizeRecipe(await askJson<Recipe>(key, (model, withReasoning) => buildRequest(model, what, withReasoning), opts));
+  const what: RecipeInput = typeof input === 'string' ? { images: [input] } : input;
+  const recipe = await askJson<Recipe>(key, (model, withReasoning) => buildRequest(model, what, withReasoning), opts);
+  if ('text' in what && !recipe.ingredients?.some((i) => i.name?.trim()))
+    throw new RecipeError('empty', 'Pas d’ingrédients dans ce texte. Sur Instagram, la recette est parfois dite dans la vidéo ou écrite en commentaire : fais alors des captures d’écran.');
+  return normalizeRecipe(recipe);
 }
 
 /**

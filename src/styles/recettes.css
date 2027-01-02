@@ -212,3 +212,5 @@
 .check-item.alerte .check-k { color: var(--danger); }
 .check-sugg { color: var(--muted); }
 .photo-adds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pastebox { width: 100%; box-sizing: border-box; border-radius: 14px; border: 1.5px solid var(--line); background: var(--bg); padding: 12px 14px; font-size: 16px; line-height: 1.4; resize: vertical; margin-bottom: 8px; }
+.pastebox:focus { border-color: var(--accent); outline: none; }

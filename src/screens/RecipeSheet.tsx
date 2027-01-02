@@ -1,33 +1,23 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Icon } from '../components/Icon';
+import { useMemo, useState } from 'preact/hooks';
 import { Sheet } from '../components/Sheet';
 import type { Entry } from '../model/lists';
 import { formatQty } from '../model/qty';
 import { RAYONS, type DataFile } from '../model/types';
-import { imageToDataUrl } from '../recipe/image';
-import { LinkError, fetchRecipeText, normalizeUrl } from '../recipe/link';
-import { RecipeError, readRecipe, type Recipe } from '../recipe/read';
+import type { Recipe } from '../recipe/read';
 import { linesToEntries, reviewLines } from '../recipe/review';
 import { navigate } from '../router';
 import { settings } from '../settings/settings';
+import { RecipeSourceSheet, type ReadSource } from './RecipeSource';
 
 // Recette en photo ou par lien : choisir l'image (ou coller l'adresse) → lecture par ChatGPT → revue (portions, cases, liste de destination) → ajout.
 // Un seul panneau pour tout le parcours (le bouton Retour le ferme à n'importe quelle étape).
-
-/** D'où vient la recette lue : gardé pour la ranger dans le carnet si on coche « Garder dans le carnet ». */
-export type ReadSource = { kind: 'photo'; file: File } | { kind: 'link'; url: string; host: string };
 
 /** Recette à garder dans le carnet en même temps que l'ajout aux courses. */
 export interface KeepRequest {
   recipe: Recipe;
   source: ReadSource;
 }
-
-type Phase =
-  | { kind: 'pick'; error?: string }
-  | { kind: 'loading'; preview: string | null; what: string }
-  | { kind: 'review'; recipe: Recipe; source: ReadSource };
 
 export function RecipeSheet(props: {
   data: DataFile;
@@ -39,56 +29,7 @@ export function RecipeSheet(props: {
 }) {
   const key = settings.value.openaiKey;
   const [keep, setKeep] = useState(false);
-  const [phase, setPhase] = useState<Phase>({ kind: 'pick' });
-  const [link, setLink] = useState(props.initialLink ?? '');
-  const abort = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    if (props.initialLink && key) void onLink(props.initialLink);
-    return () => abort.current?.abort();
-  }, []);
-
-  const fail = (e: unknown) =>
-    setPhase({
-      kind: 'pick',
-      error: e instanceof RecipeError || e instanceof LinkError ? e.message : 'Lecture impossible : ' + String(e),
-    });
-
-  const onLink = async (raw: string) => {
-    const url = normalizeUrl(raw);
-    if (!url) return setPhase({ kind: 'pick', error: 'Colle l’adresse complète de la page (elle commence par https://).' });
-    const host = new URL(url).hostname.replace(/^www\./, '');
-    setPhase({ kind: 'loading', preview: null, what: host });
-    const ctrl = new AbortController();
-    abort.current = ctrl;
-    try {
-      const page = await fetchRecipeText(url);
-      if (ctrl.signal.aborted) return;
-      const recipe = await readRecipe(key, { text: page.text }, { signal: ctrl.signal });
-      if (!ctrl.signal.aborted) setPhase({ kind: 'review', recipe, source: { kind: 'link', url, host } });
-    } catch (e) {
-      if (!ctrl.signal.aborted) fail(e);
-    }
-  };
-
-  const onFile = async (input: HTMLInputElement) => {
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    const preview = URL.createObjectURL(file);
-    setPhase({ kind: 'loading', preview, what: 'photo' });
-    const ctrl = new AbortController();
-    abort.current = ctrl;
-    try {
-      const url = await imageToDataUrl(file);
-      const recipe = await readRecipe(key, url, { signal: ctrl.signal });
-      if (!ctrl.signal.aborted) setPhase({ kind: 'review', recipe, source: { kind: 'photo', file } });
-    } catch (e) {
-      if (!ctrl.signal.aborted) fail(e);
-    } finally {
-      URL.revokeObjectURL(preview);
-    }
-  };
+  const [read, setRead] = useState<{ recipe: Recipe; source: ReadSource } | null>(null);
 
   if (!key) {
     return (
@@ -111,32 +52,8 @@ export function RecipeSheet(props: {
     );
   }
 
-  if (phase.kind === 'loading') {
-    return (
-      <Sheet onClose={props.onClose} label="Lecture de la recette" full>
-        <div class="loading" role="status">
-          {phase.preview ? <img src={phase.preview} alt="Photo de la recette" /> : <p class="note">{phase.what}</p>}
-          <div class="spinner" aria-hidden="true" />
-          <div>
-            <b>ChatGPT lit la recette…</b>
-            <p class="note">Ingrédients, quantités, nombre de portions. Environ 10 à 30 secondes.</p>
-          </div>
-          <button
-            class="btn ghost"
-            onClick={() => {
-              abort.current?.abort();
-              setPhase({ kind: 'pick' });
-            }}
-          >
-            Annuler
-          </button>
-        </div>
-      </Sheet>
-    );
-  }
-
-  if (phase.kind === 'review') {
-    const { recipe, source } = phase;
+  if (read) {
+    const { recipe, source } = read;
     return (
       <Sheet onClose={props.onClose} label={`Recette : ${recipe.title}`} full>
         <Review
@@ -147,7 +64,7 @@ export function RecipeSheet(props: {
             <label class="switch">
               <span>
                 Garder dans le carnet de recettes
-                <small>Avec ses étapes et la {source.kind === 'photo' ? 'photo' : 'page'} d’origine, à retrouver dans Recettes</small>
+                <small>Avec ses étapes et {source.kind === 'photo' ? 'la photo d’origine' : source.kind === 'link' ? 'le lien d’origine' : 'ses ingrédients'}, à retrouver dans Recettes</small>
               </span>
               <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.currentTarget.checked)} />
             </label>
@@ -158,57 +75,13 @@ export function RecipeSheet(props: {
   }
 
   return (
-    <Sheet onClose={props.onClose} label="Ajouter une recette">
-      <h2>Ajouter une recette</h2>
-      {phase.error && (
-        <div class="notice" role="alert">
-          {phase.error}
-        </div>
-      )}
-      <div class="photo-opts">
-        <label class="photo-opt">
-          <Icon name="camera" />
-          <span>
-            Prendre une photo<small>Livre, fiche, écran de l'ordi</small>
-          </span>
-          <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onFile(e.currentTarget)} />
-        </label>
-        <label class="photo-opt">
-          <Icon name="image" />
-          <span>
-            Choisir dans la galerie<small>Capture d'écran d'un site ou d'Instagram</small>
-          </span>
-          <input type="file" accept="image/*" hidden onChange={(e) => void onFile(e.currentTarget)} />
-        </label>
-      </div>
-      <form
-        class="field"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void onLink(link);
-        }}
-      >
-        <label for="r-link">Ou coller le lien d'une recette</label>
-        <div class="addform">
-          <input
-            id="r-link"
-            type="url"
-            inputMode="url"
-            enterKeyHint="go"
-            placeholder="https://www.marmiton.org/…"
-            value={link}
-            onInput={(e) => setLink(e.currentTarget.value)}
-          />
-          <button type="submit" aria-label="Lire la recette" disabled={!link.trim()}>
-            <Icon name="check" />
-          </button>
-        </div>
-      </form>
-      <p class="note">
-        La photo ou la page est envoyée à OpenAI pour être lue (une page passe d'abord par le relais r.jina.ai), puis tu vérifies
-        tout avant l'ajout. Environ 1 centime par recette. Instagram et TikTok : fais plutôt une capture d'écran.
-      </p>
-    </Sheet>
+    <RecipeSourceSheet
+      initialLink={props.initialLink}
+      loadingNote="Ingrédients, quantités, nombre de portions. Environ 10 à 30 secondes."
+      note="La recette est envoyée à OpenAI pour être lue (une page passe d'abord par le relais r.jina.ai), puis tu vérifies tout avant l'ajout. Environ 1 centime par recette."
+      onClose={props.onClose}
+      onRead={(recipe, source) => setRead({ recipe, source })}
+    />
   );
 }
 

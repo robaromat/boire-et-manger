@@ -52,7 +52,7 @@ export const TUTO_STEPS: TutoStep[] = [
     tab: 'courses',
     since: '2026-11-20T10:08',
     title: 'Une recette, ses ingrédients',
-    text: "Le bouton Recette lit une photo, une capture d'écran ou le lien d'une page. Tu choisis les portions, tu décoches ce que tu as déjà, et les ingrédients rejoignent la liste avec « pour : … ». Coche « Garder dans le carnet » pour la retrouver dans Recettes ; la pastille de la recette en haut de la liste retire ses ingrédients d'un coup.",
+    text: "Le bouton Recette lit une photo, des captures d'écran, un lien (site ou Instagram) ou un texte collé. Tu choisis les portions, tu décoches ce que tu as déjà, et les ingrédients rejoignent la liste avec « pour : … ». Coche « Garder dans le carnet » pour la retrouver dans Recettes ; la pastille de la recette en haut de la liste retire ses ingrédients d'un coup.",
   },
   {
     id: 'recettes.carnet',
@@ -66,7 +66,7 @@ export const TUTO_STEPS: TutoStep[] = [
     tab: 'recettes',
     since: '2026-11-20T10:08',
     title: 'Ajouter une recette',
-    text: "« + Recette » lit une photo de livre, une capture d'écran ou le lien d'une page, ou te laisse la saisir à la main. Tu vérifies la fiche avant de l'enregistrer : la saison se calcule d'après les fruits et légumes. Depuis Chrome, partage une page de recette vers B&M.",
+    text: "« + Recette » lit une photo de livre, des captures d'écran, un lien (site ou Instagram) ou un texte collé, ou te laisse la saisir à la main. Tu vérifies la fiche avant de l'enregistrer : la saison se calcule d'après les fruits et légumes. Depuis Chrome ou Instagram, partage une recette vers B&M.",
   },
   {
     id: 'recettes.fiche',
