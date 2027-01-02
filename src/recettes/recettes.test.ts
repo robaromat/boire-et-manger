@@ -67,6 +67,16 @@ describe('étapes et quantités', () => {
     expect(stepsFromEditor(text, r.ingredients)).toEqual(r.steps);
     expect(stepsFromEditor('1. Cuire [Riz] 10 min', r.ingredients)).toEqual(['Cuire [Riz] 10 min']);
   });
+  it('ingrédient renommé dans le formulaire : l’étape le suit', () => {
+    const before = ['Miel', 'Paprika doux', ''];
+    const after = [ing('Sirop d’agave', 1, 'c. à c.'), ing('Paprika doux ou tabasco', 0.5, 'c. à c.'), ing('Cognac')];
+    expect(stepsFromEditor('Ajouter [Miel], [Paprika doux] et [Cognac].', after, before)).toEqual(['Ajouter {0}, {1} et {2}.']);
+  });
+  it('jamais de crochets à l’écran, même sur une fiche déjà enregistrée', () => {
+    const s = { ...r, ingredients: [ing("Miel ou sirop d'érable", 1, 'c. à c.'), ing('Farine (pâte)', 100, 'g'), ing('Farine (sauce)', 20, 'g')] };
+    expect(stepText(s, 'Ajouter le [Miel].', 4)).toBe("Ajouter le 1 c. à c. de miel ou sirop d'érable.");
+    expect(stepText(s, 'Verser la [Farine] et le [Lait].', 4)).toBe('Verser la farine et le lait.');
+  });
 });
 
 describe('carnet', () => {

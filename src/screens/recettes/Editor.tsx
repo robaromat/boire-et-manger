@@ -30,7 +30,7 @@ export function Editor(props: {
   const [category, setCategory] = useState<Category | null>(props.mode === 'manual' && !i.title ? null : i.category);
   const [servings, setServings] = useState(i.servings ? String(i.servings) : '');
   const [ings, setIngs] = useState(() =>
-    i.ingredients.length ? i.ingredients.map((x) => ({ name: x.name, qty: qtyToEditor(x.qty) })) : [{ name: '', qty: '' }, { name: '', qty: '' }],
+    i.ingredients.length ? i.ingredients.map((x) => ({ name: x.name, qty: qtyToEditor(x.qty), was: x.name })) : [{ name: '', qty: '', was: '' }, { name: '', qty: '', was: '' }],
   );
   const [steps, setSteps] = useState(() => stepsToEditor(i));
   const [tags, setTags] = useState(i.tags.join(', '));
@@ -41,7 +41,9 @@ export function Editor(props: {
   const coverUrl = useMemo(() => (cover ? URL.createObjectURL(cover) : null), [cover]);
   useEffect(() => () => void (coverUrl && URL.revokeObjectURL(coverUrl)), [coverUrl]);
 
-  const ingredients = ings.filter((x) => x.name.trim()).map((x) => ({ name: x.name.trim(), qty: qtyFromEditor(x.qty) }));
+  const filled = ings.filter((x) => x.name.trim());
+  const before = filled.map((x) => x.was);
+  const ingredients = filled.map((x) => ({ name: x.name.trim(), qty: qtyFromEditor(x.qty) }));
   const auto = computeSeasons(ingredients);
   const shown = seasons ?? auto.seasons;
 
@@ -62,7 +64,7 @@ export function Editor(props: {
         category,
         servings: n > 0 ? Math.min(n, 99) : null,
         ingredients,
-        steps: stepsFromEditor(steps, ingredients),
+        steps: stepsFromEditor(steps, ingredients, before),
         tags: parseTags(tags),
         seasons,
       },
@@ -74,7 +76,7 @@ export function Editor(props: {
   // La fiche telle qu'elle est en ce moment à l'écran, en texte, pour « Challenger la recette ».
   const asText = () => {
     const n = parseInt(servings, 10);
-    const r = { ...i, title: title.trim() || 'Recette', servings: n > 0 ? n : null, ingredients, steps: stepsFromEditor(steps, ingredients), adjustments: '', journal: [] } as unknown as Recipe;
+    const r = { ...i, title: title.trim() || 'Recette', servings: n > 0 ? n : null, ingredients, steps: stepsFromEditor(steps, ingredients, before), adjustments: '', journal: [] } as unknown as Recipe;
     return recipeAsText({ ...r, source: { kind: 'manual' } }, r.servings ?? 0);
   };
 
@@ -145,7 +147,7 @@ export function Editor(props: {
               </button>
             </div>
           ))}
-          <button class="btn ghost small" style="justify-self:start" onClick={() => setIngs((cur) => [...cur, { name: '', qty: '' }])}>
+          <button class="btn ghost small" style="justify-self:start" onClick={() => setIngs((cur) => [...cur, { name: '', qty: '', was: '' }])}>
             <Icon name="plus" />
             Ingrédient
           </button>
