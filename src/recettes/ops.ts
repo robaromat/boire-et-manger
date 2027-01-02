@@ -107,8 +107,26 @@ export function withName(qty: string, ing: RecipeIngredient, parts: QtyPart[], a
   return `${qty} ${/^[aeiouyhâàéèêëîïôœû]/i.test(name) ? 'd’' : 'de '}${name}`;
 }
 
+/**
+ * Ingrédient désigné par « [Nom] » dans une étape : même nom, sinon le seul qui commence par ce nom
+ * (« [Miel] » pour « Miel ou sirop d'érable »). -1 si aucun, ou si plusieurs conviennent.
+ */
+function findNamed(name: string, ingredients: { name: string }[]): number {
+  const n = normalizeName(name);
+  const names = ingredients.map((i) => normalizeName(i.name));
+  const same = names.indexOf(n);
+  if (same >= 0 || !n) return same;
+  const close = names.flatMap((x, k) => (x.startsWith(`${n} `) ? [k] : []));
+  return close.length === 1 ? close[0]! : -1;
+}
+
 /** Découpe une étape : texte et quantités (« {n} ») mises à l'échelle. */
-export function stepParts(r: Recipe, step: string, portions: number): StepPart[] {
+export function stepParts(r: Recipe, raw: string, portions: number): StepPart[] {
+  // « [Nom] » resté dans l'étape (ingrédient renommé ou retiré) : on le retrouve, sinon le nom seul, sans crochets.
+  const step = raw.replace(/\[([^\]]+)\]/g, (_, name: string) => {
+    const k = findNamed(name, r.ingredients);
+    return k < 0 ? name.toLowerCase() : `{${k}}`;
+  });
   const out: StepPart[] = [];
   let last = 0;
   for (const m of step.matchAll(/\{(\d+)\}/g)) {
@@ -133,13 +151,19 @@ export function stepsToEditor(r: Pick<Recipe, 'steps' | 'ingredients'>): string 
   return r.steps.map((s) => s.replace(/\{(\d+)\}/g, (m, n) => (r.ingredients[Number(n)] ? `[${r.ingredients[Number(n)]!.name}]` : m))).join('\n');
 }
 
-export function stepsFromEditor(text: string, ingredients: RecipeIngredient[]): string[] {
-  const idx = new Map(ingredients.map((i, k) => [normalizeName(i.name), k]));
+/** `before` : nom de chaque ingrédient à l'ouverture du formulaire, pour suivre ceux qu'on vient de renommer. */
+export function stepsFromEditor(text: string, ingredients: RecipeIngredient[], before: string[] = []): string[] {
+  const now = new Set(ingredients.map((i) => normalizeName(i.name)));
+  const old = new Map(before.map((n, k) => [normalizeName(n), k]));
+  const find = (name: string) => {
+    const n = normalizeName(name);
+    return now.has(n) ? findNamed(name, ingredients) : (old.get(n) ?? findNamed(name, ingredients));
+  };
   return text
     .split('\n')
     .map((l) => l.trim().replace(/^\d+[.)]\s*/, ''))
     .filter(Boolean)
-    .map((l) => l.replace(/\[([^\]]+)\]/g, (m, name: string) => (idx.has(normalizeName(name)) ? `{${idx.get(normalizeName(name))}}` : m)));
+    .map((l) => l.replace(/\[([^\]]+)\]/g, (m, name: string) => (find(name) >= 0 ? `{${find(name)}}` : m)));
 }
 
 /** Quantité affichée dans le formulaire. */
