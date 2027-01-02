@@ -1,7 +1,8 @@
 // Recette depuis un lien. Le navigateur n'a pas le droit de lire directement une page d'un autre site : on passe par
 // le relais public r.jina.ai, comme « Depuis un article » dans Culture (seule l'adresse de la page lui est transmise).
 // La plupart des sites de recettes publient pour Google une fiche « Recipe » (schema.org, en JSON-LD) : si on la
-// trouve, on n'envoie à ChatGPT que ses lignes (titre, portions, ingrédients) ; sinon, le texte de la page.
+// trouve, on n'envoie à ChatGPT que ses lignes (titre, portions, ingrédients, étapes) ; sinon, le texte de la page.
+// Certains sites (stoneline.de) y oublient les quantités : on ajoute alors le passage de la page qui les affiche.
 
 import { extractCaption, isInstagram, postCode } from './instagram';
 
@@ -24,6 +25,7 @@ export interface JsonLdRecipe {
   name: string;
   yield: string | null;
   ingredients: string[];
+  steps: string[];
 }
 
 type Json = Record<string, unknown>;
@@ -48,6 +50,7 @@ function findRecipe(node: unknown): Json | null {
 
 const decode = (s: string) =>
   s
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '')
     .replace(/<[^>]+>/g, '')
     .replace(/&nbsp;/g, ' ')
     .replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(Number(n)))
@@ -56,6 +59,38 @@ const decode = (s: string) =>
     .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ')
     .trim();
+
+/** Étapes : texte simple, liste de textes ou de HowToStep, éventuellement regroupés en HowToSection. */
+function stepsOf(node: unknown): string[] {
+  if (Array.isArray(node)) return node.flatMap(stepsOf);
+  if (typeof node === 'string') return [decode(node)].filter(Boolean);
+  if (!node || typeof node !== 'object') return [];
+  const o = node as Json;
+  return o.itemListElement ? stepsOf(o.itemListElement) : stepsOf(o.text ?? o.name);
+}
+
+/** La fiche donne-t-elle des quantités ? (« sel, poivre » n'en ont jamais : la moitié des lignes suffit.) */
+export const hasQuantities = (r: JsonLdRecipe) => r.ingredients.filter((i) => /[\d½¼¾⅓⅔⅛]/.test(i)).length * 2 >= r.ingredients.length;
+
+/** Passage de la page où sont affichés les ingrédients de la fiche (avec leurs quantités), ou null. */
+export function ingredientPassage(html: string, ingredients: string[]): string | null {
+  const text = html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(script|style|noscript|svg|template|head)\b[\s\S]*?<\/\1>/gi, '')
+    .split(/<\/?(?:div|p|li|ul|ol|tr|table|h\d|br|section|dt|dd|dl)\b[^>]*>/i)
+    .map(decode)
+    .filter(Boolean)
+    .join('\n');
+  const low = text.toLowerCase();
+  const names = ingredients.map((i) => i.toLowerCase());
+  let best = { from: 0, to: 0, found: 0 };
+  // Un ingrédient peut être cité ailleurs (présentation, avis) : on garde l'endroit qui en réunit le plus.
+  for (let at = low.indexOf(names[0]!); at >= 0; at = low.indexOf(names[0]!, at + 1)) {
+    const ends = names.map((n) => [low.indexOf(n, at), n.length] as const).filter(([k]) => k >= 0 && k < at + 6000);
+    if (ends.length > best.found) best = { from: at, to: Math.max(...ends.map(([k, n]) => k + n)), found: ends.length };
+  }
+  return best.found * 2 > names.length ? text.slice(Math.max(0, best.from - 400), best.to + 400) : null;
+}
 
 /** Cherche la fiche Recipe dans les blocs <script type="application/ld+json"> d'une page HTML. */
 export function extractJsonLdRecipe(html: string): JsonLdRecipe | null {
@@ -75,13 +110,13 @@ export function extractJsonLdRecipe(html: string): JsonLdRecipe | null {
     if (!ingredients.length) continue;
     const y = r.recipeYield;
     const yieldText = Array.isArray(y) ? y.map(String).join(' / ') : y != null ? String(y) : null;
-    return { name: decode(String(r.name ?? '')), yield: yieldText, ingredients };
+    return { name: decode(String(r.name ?? '')), yield: yieldText, ingredients, steps: stepsOf(r.recipeInstructions) };
   }
   return null;
 }
 
 export const jsonLdToText = (r: JsonLdRecipe) =>
-  [`Titre : ${r.name}`, r.yield ? `Portions : ${r.yield}` : '', 'Ingrédients :', ...r.ingredients.map((i) => `- ${i}`)]
+  [`Titre : ${r.name}`, r.yield ? `Portions : ${r.yield}` : '', 'Ingrédients :', ...r.ingredients.map((i) => `- ${i}`), r.steps.length ? 'Étapes :' : '', ...r.steps.map((s) => `- ${s}`)]
     .filter(Boolean)
     .join('\n');
 
@@ -133,8 +168,15 @@ export async function fetchRecipeText(url: string): Promise<PageText> {
   try {
     const res = await relay(url, true);
     if (res.ok) {
-      const r = extractJsonLdRecipe(await res.text());
-      if (r) return { text: jsonLdToText(r), structured: true };
+      const html = await res.text();
+      const r = extractJsonLdRecipe(html);
+      if (r && hasQuantities(r)) return { text: jsonLdToText(r).slice(0, MAX_TEXT), structured: true };
+      const passage = r && ingredientPassage(html, r.ingredients);
+      if (r && passage)
+        return {
+          text: `${jsonLdToText(r)}\n\nCette fiche oublie des quantités. Voici le passage de la page qui les affiche (même recette, n'additionne pas) :\n${passage}`.slice(0, MAX_TEXT),
+          structured: true,
+        };
     }
   } catch {
     /* on retente en texte simple ci-dessous */
