@@ -129,8 +129,33 @@ describe('recette depuis un lien', () => {
     const html = `<html><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage"},
       {"@type":["Recipe"],"name":"Curry &amp; riz","recipeYield":["4","4 personnes"],"recipeIngredient":["800 g de pois chiches","<b>2</b> oignons"]}]}</script></html>`;
     const r = extractJsonLdRecipe(html)!;
-    expect(r).toEqual({ name: 'Curry & riz', yield: '4 / 4 personnes', ingredients: ['800 g de pois chiches', '2 oignons'] });
+    expect(r).toEqual({ name: 'Curry & riz', yield: '4 / 4 personnes', ingredients: ['800 g de pois chiches', '2 oignons'], steps: [] });
     expect(jsonLdToText(r)).toContain('- 2 oignons');
+  });
+
+  it('étapes de la fiche, même regroupées en sections', async () => {
+    const { extractJsonLdRecipe, jsonLdToText } = await import('./link');
+    const ld = { '@type': 'Recipe', name: 'X', recipeIngredient: ['1 œuf'], recipeInstructions: [{ '@type': 'HowToSection', name: 'A', itemListElement: [{ '@type': 'HowToStep', text: 'Battre.<script>var x = 1;</script>' }] }, 'Cuire.'] };
+    const r = extractJsonLdRecipe(`<script type="application/ld+json">${JSON.stringify(ld).replace(/<\//g, '<\\/')}</script>`)!;
+    expect(r.steps).toEqual(['Battre.', 'Cuire.']);
+    expect(jsonLdToText(r)).toContain('Étapes :\n- Battre.');
+  });
+
+  it('fiche sans quantités (stoneline.de) : le passage de la page les apporte', async () => {
+    const { fetchRecipeText } = await import('./link');
+    const ings = ['Mayonnaise (de préférence sans lactose)', 'de ketchup', "de poudre d'ail", 'Sel et poivre'];
+    const ld = JSON.stringify({ '@type': 'Recipe', name: 'Sauce', recipeIngredient: ings });
+    const row = (q: string, n: string) => `<div><span class="q">${q}</span> <div class="t">${n.replace("'", '&#039;')}</div></div>`;
+    const html = `<head><title>x</title></head><script type="application/ld+json">${ld}</script><p>Avec Mayonnaise (de préférence sans lactose)</p>${'<p>Publicité</p>'.repeat(3000)}<ul>${row('120 g', ings[0]!)}${row('3 c. à soupe', ings[1]!)}${row('0,5 c. à café', ings[2]!)}${row('', ings[3]!)}</ul>`;
+    const real = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(html)) as typeof fetch;
+    try {
+      const { text } = await fetchRecipeText('https://www.stoneline.de/fr/recette/x');
+      expect(text).toMatch(/120 g\s+Mayonnaise[\s\S]*3 c\. à soupe\s+de ketchup[\s\S]*0,5 c\. à café\s+de poudre d'ail/);
+      expect(text.length).toBeLessThan(3000);
+    } finally {
+      globalThis.fetch = real;
+    }
   });
 
   it('page sans fiche, ou JSON cassé : rien', async () => {
